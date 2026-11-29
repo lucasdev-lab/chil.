@@ -81,10 +81,10 @@
       Act.info = v ? { ok: true, type: v.type, tier: v.tier, end: v.end } : { ok: false };
     },
 
-    // Plan size: 0 = old code (no limit), 1 = up to 50 messages a day, 2 = up to 100, 3 = no limit.
+    // Plan size: 4 = Lite, up to 15 a day. 0 = old code (no limit), 1 = up to 50 messages a day, 2 = up to 100, 3 = no limit.
     tier: function () { return Act.info && Act.info.tier ? Act.info.tier : 0; },
-    dailyLimit: function () { var t = Act.tier(); return t === 1 ? 50 : t === 2 ? 100 : null; },
-    tierName: function () { var t = Act.tier(); return t === 1 ? 'Small (up to 50 messages a day)' : t === 2 ? 'Medium (up to 100 messages a day)' : t === 3 ? 'Large (more than 100 a day)' : ''; },
+    dailyLimit: function () { var t = Act.tier(); return t === 4 ? 15 : t === 1 ? 50 : t === 2 ? 100 : null; },
+    tierName: function () { var t = Act.tier(); return t === 4 ? 'Lite (up to 15 messages a day)' : t === 1 ? 'Small (up to 50 messages a day)' : t === 2 ? 'Medium (up to 100 messages a day)' : t === 3 ? 'Large (more than 100 a day)' : ''; },
     isBlocked: function () {
       var me = normId(Act.deviceId());
       return (window.CHIL_CONFIG.BLOCKED || []).some(function (x) { return normId(x) === me; });

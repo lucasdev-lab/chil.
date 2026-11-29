@@ -10,7 +10,7 @@
     recipients: [], selRecipient: null,
     reportOpts: { split: true, cat: true, work: true, debts: true },
     setupDone: false, lastBackup: null, customTags: [],
-    closedDate: null, greetedDate: null, lastImportAt: null, installedAt: null, backupSnoozeUntil: null, v2: false, v3: false, hidden: []
+    closedDate: null, greetedDate: null, lastImportAt: null, installedAt: null, backupSnoozeUntil: null, v2: false, v3: false, hidden: [], mode: 'business', members: [], pledges: [], chama: null
   };
   var D = { settings: null, tx: [], rules: {}, biz: { capital: null, rows: [], stockSnaps: [], equip: [], mpesaBal: null }, debts: [], cash: { days: {}, used: [], banked: [], bankBal: {}, v4: true } };
   var warned = false;

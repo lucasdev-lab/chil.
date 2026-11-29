@@ -34,22 +34,22 @@
     debtsXLSX: function (list, statusFn) {
       var X = C.Xlsx;
       function sheet(kind, name) {
-        var rows = [['Date given', 'Name', 'Description', 'Amount', 'Paid', 'Balance', 'Due date', 'Status']], ta = 0, tp = 0, tb = 0;
+        var rows = [['Date given', 'Name', 'Phone', 'Description', 'Amount', 'Paid', 'Balance', 'Due date', 'Status']], ta = 0, tp = 0, tb = 0;
         list.filter(function (d) { return d.kind === kind; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (d) {
           var paid = U.sum(d.payments || [], function (p) { return p.amount; }), bal = U.round2(d.amount - paid);
           ta += d.amount; tp += paid; tb += bal;
-          rows.push([{ d: d.date }, d.name, d.desc || '', { m: d.amount }, { m: paid }, { m: bal }, d.due ? { d: d.due } : '', statusFn(d).label]);
+          rows.push([{ d: d.date }, d.name, d.phone || '', d.desc || '', { m: d.amount }, { m: paid }, { m: bal }, d.due ? { d: d.due } : '', statusFn(d).label]);
         });
-        rows.push([]); rows.push([{ b: 'TOTAL' }, '', '', { bm: U.round2(ta) }, { bm: U.round2(tp) }, { bm: U.round2(tb) }]);
-        return { name: name, cols: [14, 28, 30, 14, 14, 14, 14, 14], rows: rows };
+        rows.push([]); rows.push([{ b: 'TOTAL' }, '', '', '', { bm: U.round2(ta) }, { bm: U.round2(tp) }, { bm: U.round2(tb) }]);
+        return { name: name, cols: [14, 28, 16, 30, 14, 14, 14, 14, 14], rows: rows };
       }
       return X.build([sheet('owed', 'Creditors (owe me)'), sheet('owe', 'Debtors (I owe)')]);
     },
     debtsCSV: function (list, statusFn) {
-      var rows = [['Type', 'Date given', 'Name', 'Description', 'Amount', 'Paid', 'Balance', 'Due date', 'Status']];
+      var rows = [['Type', 'Date given', 'Name', 'Phone', 'Description', 'Amount', 'Paid', 'Balance', 'Due date', 'Status']];
       list.forEach(function (d) {
         var paid = U.sum(d.payments || [], function (p) { return p.amount; });
-        rows.push([d.kind === 'owed' ? 'Creditor (owes me)' : 'Debtor (I owe)', d.date, d.name, d.desc || '', d.amount.toFixed(2), paid.toFixed(2),
+        rows.push([d.kind === 'owed' ? 'Creditor (owes me)' : 'Debtor (I owe)', d.date, d.name, d.phone || '', d.desc || '', d.amount.toFixed(2), paid.toFixed(2),
           U.round2(d.amount - paid).toFixed(2), d.due || '', statusFn(d).label]);
       });
       return csv(rows);
@@ -78,10 +78,12 @@
           'BEGIN:VALARM', 'TRIGGER:PT0S', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(title), 'END:VALARM', 'END:VEVENT'].join('\r\n');
       }
       var shop = s.shopName ? s.shopName + ': ' : '';
+      var cp = s.closeAt.split(':').map(Number), pre = cp[0] >= 2 ? U.pad(cp[0] - 2) + ':' + U.pad(cp[1]) : '';
       return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Chil//Shop reminders//EN', 'CALSCALE:GREGORIAN',
         ev('open', s.openAt, shop + 'Time to open', s.openMsg || "Let's get to work. Make the day fruitful."),
-        ev('close', s.closeAt, shop + 'Time to close shop', 'Open Chil, check today and close shop.'),
-        'END:VCALENDAR'].join('\r\n') + '\r\n';
+        pre ? ev('pre', pre, shop + '2 hours before closing', 'You have 2 hours before closing your shop. Please add your messages and keep your records clear.') : '',
+        ev('close', s.closeAt, shop + 'Time to close shop', "It is closing time. Don't forget to keep your records. Open Chil, check today and close shop."),
+        'END:VCALENDAR'].filter(Boolean).join('\r\n') + '\r\n';
     },
 
     // Opens the phone's print dialog, where "Save as PDF" makes the PDF.

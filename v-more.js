@@ -157,20 +157,40 @@
       });
   };
 
-  // Counts messages read today. Over the plan's daily limit: a gentle notice, never a lock.
+  // Counts messages read today. Over the plan's daily limit: a warning (3 times, Chil still works), then reading is paused until the plan is upgraded.
+  function fuState() {
+    var KEY = 'chil.cnt', WK = 'chil.warn', c = {}, w = {}, today = U.todayISO();
+    try { c = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { c = {}; }
+    try { w = JSON.parse(localStorage.getItem(WK) || '{}') || {}; } catch (e) { w = {}; }
+    if (c.d !== today) c = { d: today, n: 0 };
+    var pk = Act.tier() + ':' + ((Act.info && Act.info.end) || '');
+    if (w.k !== pk) w = { k: pk, n: 0, last: '' };
+    return { c: c, w: w, today: today, save: function () { try { localStorage.setItem(KEY, JSON.stringify(c)); localStorage.setItem(WK, JSON.stringify(w)); } catch (e) { /* ignore */ } } };
+  }
+  function upgradeSheet(title, text) {
+    var wa = sellerWA('Hello, I want a bigger Chil plan. My Device ID is ' + Act.shownId() + '.');
+    A.sheet('<h2>' + U.esc(title) + '</h2><p class="mute">' + U.esc(text) + '</p><div class="gap"></div>' + (wa ? '<a class="btn green block" href="' + wa + '" target="_blank" rel="noopener">Upgrade on WhatsApp</a><div class="gap"></div>' : '') + '<button class="btn ghost block" id="fu-ok">OK</button>', function (b) { U.$('#fu-ok', b).onclick = A.closeSheet; });
+  }
+  A.fairBlocked = function () {
+    var lim = Act.dailyLimit(); if (!lim) return false;
+    var f = fuState();
+    if (f.w.n >= 3 && f.c.n >= lim && f.w.last !== f.today) { upgradeSheet('Please upgrade to keep reading', 'You have passed your plan of ' + lim + ' messages a day after 3 warnings. Everything you saved is safe. Upgrade your plan to read more messages today.'); return true; }
+    return false;
+  };
   A.fairUse = function (n) {
     var lim = Act.dailyLimit(); if (!lim || !n) return;
-    var KEY = 'chil.cnt', c = {}, today = U.todayISO();
-    try { c = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { c = {}; }
-    if (c.d !== today) c = { d: today, n: 0 };
-    c.n += n;
-    try { localStorage.setItem(KEY, JSON.stringify(c)); } catch (e) { /* ignore */ }
-    if (c.n > lim) {
-      var wa = sellerWA('Hello, I want a bigger Chil plan. My Device ID is ' + Act.shownId() + '.');
+    var f = fuState();
+    f.c.n += n;
+    if (f.c.n > lim && f.w.n < 3 && f.w.last !== f.today) {
+      f.w.n++; f.w.last = f.today;
+      var left = 3 - f.w.n;
+      f.save();
       setTimeout(function () {
-        A.sheet('<h2>Daily limit reached</h2><p class="mute">Your plan covers up to ' + lim + ' messages a day. You have read ' + c.n + ' today. Everything was saved. Please upgrade your plan for busier days.</p>' + (wa ? '<a class="btn green block" href="' + wa + '" target="_blank" rel="noopener">Ask about a bigger plan</a>' : '') + '<button class="btn ghost block" id="fu-ok" style="margin-top:8px">OK</button>', function (b) { U.$('#fu-ok', b).onclick = A.closeSheet; });
+        upgradeSheet('Upgrade warning ' + f.w.n + ' of 3', 'Your plan covers up to ' + lim + ' messages a day. You have read ' + f.c.n + ' today. Everything was saved and Chil still works. ' + (left ? 'You will get ' + left + ' more warning' + (left > 1 ? 's' : '') + ' before you need to upgrade.' : 'This was the last warning. Next time you pass your limit, please upgrade to keep reading.'));
       }, 400);
+      return;
     }
+    f.save();
   };
   A.subCardHTML = function () {
     var s = Act.state(), line, sub = '';
@@ -189,12 +209,15 @@
     var s = S.D.settings, days = (s.days || [1, 2, 3, 4, 5, 6]).slice();
     function draw(vals) {
       vals = vals || { name: s.shopName, open: s.openAt, close: s.closeAt };
+      var biz = A.has('business');
       A.screen('', '<div class="pad"><div class="center" style="margin:6px 0 12px">' + C.Logo.lockup(40, 26) + '</div><h2>Set up your shop</h2><p class="mute">This takes a minute. Chil uses your hours for reminders and the close shop check.</p>' +
         '<label class="f">Shop name</label><input class="in" id="su-name" maxlength="40" placeholder="e.g. Wanjiru General Shop" value="' + U.esc(vals.name) + '">' +
-        '<div class="row"><div class="grow"><label class="f">Opening time</label><input class="in" type="time" id="su-open" value="' + vals.open + '"></div><div class="grow"><label class="f">Closing time</label><input class="in" type="time" id="su-close" value="' + vals.close + '"></div></div>' +
-        '<label class="f">Days you open</label><div class="chips">' + [1, 2, 3, 4, 5, 6, 0].map(function (d) { return '<button class="chip' + (days.indexOf(d) >= 0 ? ' on' : '') + '" data-d="' + d + '">' + DAYN[d] + '</button>'; }).join('') + '</div>' +
+        (biz ? '<div class="row"><div class="grow"><label class="f">Opening time</label><input class="in" type="time" id="su-open" value="' + vals.open + '"></div><div class="grow"><label class="f">Closing time</label><input class="in" type="time" id="su-close" value="' + vals.close + '"></div></div>' +
+        '<label class="f">Days you open</label><div class="chips">' + [1, 2, 3, 4, 5, 6, 0].map(function (d) { return '<button class="chip' + (days.indexOf(d) >= 0 ? ' on' : '') + '" data-d="' + d + '">' + DAYN[d] + '</button>'; }).join('') + '</div>' : '') +
+        '<label class="f">How will you use Chil?</label><div class="chips">' + [['business', 'Business'], ['chama', 'Merry-go-round only'], ['both', 'Both']].map(function (m) { return '<button class="chip' + (A.mode() === m[0] ? ' on' : '') + '" data-mode="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>' +
         '<div class="err" id="su-err"></div><div style="flex:1"></div><button class="btn block" id="su-go">Start using Chil</button></div>', function (root) {
-          function cur() { return { name: U.$('#su-name', root).value, open: U.$('#su-open', root).value, close: U.$('#su-close', root).value }; }
+          function cur() { var o = U.$('#su-open', root), c = U.$('#su-close', root); return { name: U.$('#su-name', root).value, open: o ? o.value : vals.open, close: c ? c.value : vals.close }; }
+          U.$$('[data-mode]', root).forEach(function (b) { b.onclick = function () { var v = cur(); A.setMode(b.getAttribute('data-mode')); draw(v); }; });
           U.$$('[data-d]', root).forEach(function (b) {
             b.onclick = function () {
               var d = +b.getAttribute('data-d'), i = days.indexOf(d);
@@ -205,11 +228,14 @@
           U.$('#su-go', root).onclick = function () {
             var v = cur(), err = U.$('#su-err', root);
             if (!v.name.trim()) { err.textContent = 'Please enter your shop name.'; return; }
-            if (!v.open) { err.textContent = 'Please enter your opening time.'; return; }
-            if (!v.close) { err.textContent = 'Please enter your closing time.'; return; }
-            if (v.close <= v.open) { err.textContent = 'Closing time must be later than opening time.'; return; }
-            if (!days.length) { err.textContent = 'Pick at least one day.'; return; }
-            s.shopName = v.name.trim(); s.openAt = v.open; s.closeAt = v.close; s.days = days.slice().sort(); s.setupDone = true;
+            if (biz) {
+              if (!v.open) { err.textContent = 'Please enter your opening time.'; return; }
+              if (!v.close) { err.textContent = 'Please enter your closing time.'; return; }
+              if (v.close <= v.open) { err.textContent = 'Closing time must be later than opening time.'; return; }
+              if (!days.length) { err.textContent = 'Pick at least one day.'; return; }
+              s.openAt = v.open; s.closeAt = v.close; s.days = days.slice().sort();
+            }
+            s.shopName = v.name.trim(); s.setupDone = true;
             s.installedAt = s.installedAt || U.todayISO();
             S.commit('settings'); A.clearScreen(); done();
           };
@@ -393,11 +419,11 @@
   A.V.more.html = function () {
     var s = S.D.settings;
     var h = '<h1 class="page-title">Settings</h1>';
-    h += '<div class="card"><h3>My shop</h3><label class="f" style="margin-top:0">Shop name</label><input class="in" id="s-name" maxlength="40" value="' + U.esc(s.shopName) + '">' +
-      '<div class="row"><div class="grow"><label class="f">Opens</label><input class="in" type="time" id="s-open" value="' + s.openAt + '"></div><div class="grow"><label class="f">Closes</label><input class="in" type="time" id="s-close" value="' + s.closeAt + '"></div></div>' +
+    var bz = A.has('business');
+    h += '<div class="card"><h3>My shop</h3><label class="f" style="margin-top:0">Shop name</label><input class="in" id="s-name" maxlength="40" value="' + U.esc(s.shopName) + '">' + (bz ? '<div class="row"><div class="grow"><label class="f">Opens</label><input class="in" type="time" id="s-open" value="' + s.openAt + '"></div><div class="grow"><label class="f">Closes</label><input class="in" type="time" id="s-close" value="' + s.closeAt + '"></div></div>' +
       '<label class="f">Days open</label><div class="chips">' + [1, 2, 3, 4, 5, 6, 0].map(function (d) { return '<button class="chip' + (s.days.indexOf(d) >= 0 ? ' on' : '') + '" data-d="' + d + '">' + DAYN[d] + '</button>'; }).join('') + '</div>' +
-      '<label class="f">Morning message</label><input class="in" id="s-msg" maxlength="90" value="' + U.esc(s.openMsg) + '"><div class="err" id="s-err"></div></div>';
-    h += '<div class="card"><h3>Reminders</h3><p class="hint" style="margin:0 0 10px">Adds repeating alarms to your phone\'s calendar: one when you open and one when you close. They ring even when Chil is closed.</p><button class="btn block" id="s-ics">Add reminders to my calendar</button></div>';
+      '<label class="f">Morning message</label><input class="in" id="s-msg" maxlength="90" value="' + U.esc(s.openMsg) + '">' : '') + '<div class="err" id="s-err"></div></div>';
+    if (bz) h += '<div class="card"><h3>Reminders</h3><p class="hint" style="margin:0 0 10px">Adds repeating alarms to your phone\'s calendar: one when you open, one 2 hours before you close, and one when you close. They ring even when Chil is closed.</p><button class="btn block" id="s-ics">Add reminders to my calendar</button></div>';
     h += '<div class="card"><h3>My SIM cards</h3>' + simRow(1) + simRow(2) + '<p class="hint">Give them names you recognise, like "Shop line" and "Personal".</p></div>';
     h += '<div class="card"><h3>Monthly report</h3>' +
       (s.recipients.length ? s.recipients.map(function (r) { return '<div class="list-item"><div class="grow"><b>' + U.esc(r.name) + '</b><small>' + (r.type === 'email' ? 'Email · ' + U.esc(r.value) : 'WhatsApp · +' + r.value) + '</small></div><button class="del" data-rm="' + r.id + '">Remove</button></div>'; }).join('') : '<p class="hint" style="margin:0 0 8px">No saved people yet. Add the email or WhatsApp number you send reports to.</p>') +
@@ -418,17 +444,20 @@
   A.V.more.mount = function (root) {
     var s = S.D.settings, err = U.$('#s-err', root);
     function saveShop(showMsg) {
-      var name = U.$('#s-name', root).value.trim(), o = U.$('#s-open', root).value, c = U.$('#s-close', root).value;
+      var name = U.$('#s-name', root).value.trim(), hasHrs = !!U.$('#s-open', root), o = hasHrs ? U.$('#s-open', root).value : s.openAt, c = hasHrs ? U.$('#s-close', root).value : s.closeAt;
       err.textContent = '';
-      if (!name) { err.textContent = 'Shop name cannot be empty.'; return; }
-      if (!o || !c) { err.textContent = 'Opening and closing times are required.'; return; }
-      if (c <= o) { err.textContent = 'Closing time must be later than opening time.'; return; }
-      if (!s.days.length) { err.textContent = 'Pick at least one day.'; return; }
-      s.shopName = name; s.openAt = o; s.closeAt = c; s.openMsg = U.$('#s-msg', root).value.trim() || "Let's get to work. Make the day fruitful.";
+      if (!name) { err.textContent = 'Name cannot be empty.'; return; }
+      if (hasHrs) {
+        if (!o || !c) { err.textContent = 'Opening and closing times are required.'; return; }
+        if (c <= o) { err.textContent = 'Closing time must be later than opening time.'; return; }
+        if (!s.days.length) { err.textContent = 'Pick at least one day.'; return; }
+        s.openAt = o; s.closeAt = c; s.openMsg = U.$('#s-msg', root).value.trim() || "Let's get to work. Make the day fruitful.";
+      }
+      s.shopName = name;
       S.commit('settings'); if (showMsg) U.toast('Saved');
       var sh = U.$('.top .shop'); if (sh) sh.textContent = s.shopName;
     }
-    ['#s-name', '#s-open', '#s-close', '#s-msg'].forEach(function (q) { U.$(q, root).onchange = function () { saveShop(true); }; });
+    ['#s-name', '#s-open', '#s-close', '#s-msg'].forEach(function (q) { var el = U.$(q, root); if (el) el.onchange = function () { saveShop(true); }; });
     U.$$('[data-d]', root).forEach(function (b) {
       b.onclick = function () {
         var d = +b.getAttribute('data-d'), i = s.days.indexOf(d);
@@ -436,7 +465,7 @@
         s.days.sort(); b.classList.toggle('on', i < 0); err.textContent = ''; S.commit('settings');
       };
     });
-    U.$('#s-ics', root).onclick = function () {
+    var icsb = U.$('#s-ics', root); if (icsb) icsb.onclick = function () {
       if (!s.openAt || !s.closeAt) { U.toast('Set your opening and closing times first.'); return; }
       var ics = Ex.ics(s);
       Ex.shareFile('Chil-shop-reminders.ics', ics, 'text/calendar').then(function (r) {

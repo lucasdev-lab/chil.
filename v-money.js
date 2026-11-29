@@ -87,7 +87,7 @@
       return '<h2>Cash used on ' + U.esc(U.fmtDayLong(date)) + '</h2>' +
         (list.length ? '<div>' + list.map(function (x) { return '<div class="list-item"><div class="grow"><b>' + U.esc(x.tag || 'Cash used') + '</b><small>' + U.esc(U.cap(x.bucket || 'personal')) + (x.note ? ' · ' + U.esc(x.note) : '') + '</small></div><b class="num neg">' + U.money2(x.amount) + '</b><button class="btn small ghost" data-del="' + x.id + '">Delete</button></div>'; }).join('') + '</div>' : '<p class="hint">No cash used recorded for this day.</p>') +
         '<label class="f">Amount (KSh)</label><input class="in" id="cu-amt" inputmode="decimal" placeholder="0">' +
-        '<label class="f">Business or personal?</label><div class="chips"><button class="chip biz' + (sel.bucket === 'business' ? ' on' : '') + '" data-b="business">Business</button><button class="chip per' + (sel.bucket === 'personal' ? ' on' : '') + '" data-b="personal">Personal</button></div>' +
+        '<label class="f">' + A.L('biz') + ' or personal?</label><div class="chips"><button class="chip biz' + (sel.bucket === 'business' ? ' on' : '') + '" data-b="business">' + A.L('biz') + '</button><button class="chip per' + (sel.bucket === 'personal' ? ' on' : '') + '" data-b="personal">Personal</button></div>' +
         '<label class="f">Category</label><div class="chips">' + tags.map(function (t) { return '<button class="chip' + (!sel.custom && sel.tag === t ? ' on' : '') + '" data-t="' + U.esc(t) + '">' + U.esc(t) + '</button>'; }).join('') + '</div>' +
         '<input class="in" id="cu-custom" style="margin-top:10px" maxlength="30" placeholder="Or type your own tag" value="' + U.esc(sel.custom) + '"><input class="in" id="cu-note" style="margin-top:8px" maxlength="60" placeholder="Note (optional)">' +
         '<div class="err" id="cu-err"></div><div class="row"><button class="btn green grow" id="cu-save">Add</button><button class="btn ghost grow" id="cu-done">Done</button></div>';
@@ -144,8 +144,10 @@
       if (st.month !== 'all' && ms.indexOf(st.month) < 0) st.month = 'all';
       var h = '';
       var now = U.nowHHMM(), dow = new Date().getDay();
-      if (s.closeAt && now >= s.closeAt && s.closedDate !== U.todayISO() && s.days.indexOf(dow) >= 0) {
-        h += '<div class="banner red">It is closing time. <button data-act="close">Close shop</button></div>';
+      if (A.has('business') && s.closeAt && s.closedDate !== U.todayISO() && s.days.indexOf(dow) >= 0) {
+        var cm = s.closeAt.split(':'), left = (+cm[0]) * 60 + (+cm[1]) - (+now.slice(0, 2) * 60 + +now.slice(3, 5));
+        if (now >= s.closeAt) h += '<div class="banner red">It is closing time. Don\'t forget to keep your records. <button data-act="close">Close shop</button></div>';
+        else if (left <= 120) h += '<div class="banner green">You have ' + (left >= 60 ? Math.floor(left / 60) + ' h ' + (left % 60) + ' min' : left + ' min') + ' before closing your shop. Please add your messages and keep your records clear.</div>';
       }
       if (A.backupDue()) {
         var lb = s.lastBackup ? U.daysBetween(s.lastBackup, U.todayISO()) + ' days ago' : 'never';
@@ -161,6 +163,7 @@
       h += '<div class="chips" style="margin-bottom:12px"><button class="chip' + (!cur ? ' on' : '') + '" data-acc="">All</button>' +
         A.accounts().map(function (x) { return '<button class="chip' + (cur === x.key ? ' on' : '') + '" data-acc="' + U.esc(x.key) + '">' + U.esc(x.name) + '</button>'; }).join('') +
         '<button class="chip" id="acc-plus" aria-label="Add an account" style="font-weight:800">+</button></div>' +
+        (st.sim ? '<div style="margin:-6px 0 12px"><button class="btn ghost small" id="acc-ren">Rename "' + U.esc(simName(st.sim)) + '"</button></div>' : '') +
         (st.acct ? '<div class="row" style="margin-bottom:10px"><button class="btn grow" id="acc-recv">+ Money received in ' + U.esc(st.acct) + '</button></div>' : '');
       h += '<div class="tot"><div><small>Money in</small><b class="pos num">' + U.money(sm.inn) + '</b></div><div><small>Money out</small><b class="neg num">' + U.money(sm.spent + sm.saved) + '</b></div>' +
         '<div><small>Left</small><b class="num ' + (sm.left < 0 ? 'neg' : 'pos') + '">' + U.money(sm.left) + '</b></div></div>';
@@ -200,6 +203,17 @@
       if (m) m.onchange = function () { st.month = m.value; A.refresh(); };
       U.$$('[data-acc]', root).forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-acc'); st.sim = 0; st.acct = ''; if (k.indexOf('sim:') === 0) st.sim = +k.slice(4); else if (k.indexOf('bank:') === 0) st.acct = k.slice(5); A.refresh(); }; });
       var rc = U.$('#acc-recv', root); if (rc) rc.onclick = function () { A.bankEntrySheet(st.acct); };
+      var rn = U.$('#acc-ren', root); if (rn) rn.onclick = function () {
+        var n = st.sim, s0 = S.D.settings;
+        A.sheet('<h2>Rename this SIM</h2><p class="mute">Your records stay with this SIM. Only the name changes, here and in reports.</p><label class="f">Name</label><input class="in" id="rn-name" maxlength="20" value="' + U.esc(simName(n)) + '"><label class="f">What is the money for? (optional)</label><input class="in" id="rn-reason" maxlength="30" placeholder="e.g. Offering, Shop sales" value="' + U.esc(s0.simReasons[n] || '') + '"><div class="err" id="rn-err"></div><button class="btn green block" id="rn-save">Save</button>', function (b) {
+          U.$('#rn-save', b).onclick = function () {
+            var nm = U.$('#rn-name', b).value.trim(), rs = U.$('#rn-reason', b).value.trim();
+            if (!nm) { U.$('#rn-err', b).textContent = 'Please type a name.'; return; }
+            s0.simNames[n] = nm; if (rs) { s0.simReasons[n] = rs; A.rememberTag(rs); } else delete s0.simReasons[n];
+            S.commit('settings'); A.closeSheet(); U.toast('Renamed'); A.refresh();
+          };
+        });
+      };
       var pl = U.$('#acc-plus', root); if (pl) pl.onclick = function () { A.addAccountSheet(function (k) { st.sim = 0; st.acct = ''; if (k.indexOf('sim:') === 0) st.sim = +k.slice(4); else st.acct = k.slice(5); A.refresh(); }); };
       U.$$('[data-act]', root).forEach(function (b) {
         b.onclick = function () {
@@ -239,7 +253,7 @@
     var tags = A.allTags(r.dir);
     function body() {
       var h = head + '<label class="f">' + (r.dir === 'in' ? 'Is this money for business or personal?' : 'Was this spent on business or personal?') + '</label>' +
-        '<div class="chips"><button class="chip biz' + (sel.bucket === 'business' ? ' on' : '') + '" data-b="business">Business</button><button class="chip per' + (sel.bucket === 'personal' ? ' on' : '') + '" data-b="personal">Personal</button></div>' +
+        '<div class="chips"><button class="chip biz' + (sel.bucket === 'business' ? ' on' : '') + '" data-b="business">' + A.L('biz') + '</button><button class="chip per' + (sel.bucket === 'personal' ? ' on' : '') + '" data-b="personal">Personal</button></div>' +
         '<label class="f">' + (r.dir === 'in' ? 'What was it for? (optional)' : 'Category') + '</label><div class="chips">' +
         tags.map(function (t) { return '<button class="chip' + (!sel.custom && sel.tag === t ? ' on' : '') + '" data-t="' + U.esc(t) + '">' + U.esc(t) + '</button>'; }).join('') + '</div>' +
         '<input class="in" id="tg-custom" style="margin-top:10px" maxlength="30" placeholder="Or type your own tag" value="' + U.esc(sel.custom) + '">' +
@@ -334,6 +348,7 @@
           };
           var sv = U.$('#ad-save', b);
           if (sv) sv.onclick = function () {
+            if (A.fairBlocked && A.fairBlocked()) return;
             var ms = res.merge;
             var n = A.applyRules(ms.added);
             S.D.tx = ms.all;

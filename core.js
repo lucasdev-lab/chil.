@@ -66,7 +66,7 @@
     return !r.bucket || !r.tag;
   };
   A.allTags = function (dir) {
-    var base = dir === 'in' ? S.IN_TAGS : S.OUT_TAGS;
+    var base = A.modeTags ? A.modeTags(dir) : (dir === 'in' ? S.IN_TAGS : S.OUT_TAGS);
     var seen = {}, out = [];
     base.concat(S.D.settings.customTags || []).forEach(function (t) { if (!seen[U.key(t)]) { seen[U.key(t)] = 1; out.push(t); } });
     return out;
@@ -324,14 +324,14 @@
 
   /* ---------- rendering ---------- */
   var NAV = [['money', 'Money', 'money'], ['sum', 'Summary', 'sum'], ['add', 'Add', 'plus'], ['biz', 'Business', 'biz'], ['menu', 'More', 'more']];
-  var MORE_TABS = ['menu', 'customers', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
+  var MORE_TABS = ['menu', 'customers', 'group', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
 
   A.shell = function () {
     var s = S.D.settings;
     var nav = NAV.map(function (t) {
       if (t[0] === 'add') return '<button class="add" data-tab="add" aria-label="Add messages"><span>' + A.IC.plus + '</span><em>Add</em></button>';
       var on = t[0] === 'menu' ? MORE_TABS.indexOf(A.st.tab) >= 0 : A.st.tab === t[0];
-      return '<button data-tab="' + t[0] + '" class="' + (on ? 'on' : '') + '">' + A.IC[t[2]] + t[1] + '</button>';
+      return '<button data-tab="' + t[0] + '" class="' + (on ? 'on' : '') + '">' + A.IC[t[2]] + (t[0] === 'biz' && A.L ? A.L('biz') : t[1]) + '</button>';
     }).join('');
     U.$('#app').innerHTML =
       '<div class="top"><div class="lockup">' + C.Logo.icon(30) + C.Logo.wordmark(20) + '</div><div class="shop">' + U.esc(s.shopName) + '</div>' +
@@ -367,7 +367,7 @@
       U.toast('Press back again to exit', 2200, 'exit');
     });
   };
-  A.MORE_SUB = ['customers', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
+  A.MORE_SUB = ['customers', 'group', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
   A.backTarget = function () { return A.MORE_SUB.indexOf(A.st.tab) >= 0 && A.st.from === 'menu' ? 'menu' : 'money'; };
   A.go = function (tab, silent) {
     var prev = A.st.tab;

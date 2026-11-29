@@ -45,7 +45,7 @@
         '<label class="f">Amount (KSh)</label><input class="in" id="be-amt" inputmode="decimal" placeholder="0">' +
         '<label class="f">' + (sel.dir === 'in' ? 'Received from' : 'Paid to') + '</label><input class="in" id="be-name" maxlength="40" placeholder="Name or reason">' +
         '<label class="f">Date</label><input class="in" type="date" id="be-date" value="' + U.todayISO() + '">' +
-        '<label class="f">Business or personal?</label><div class="chips"><button class="chip biz' + (sel.bucket === 'business' ? ' on' : '') + '" data-b="business">Business</button><button class="chip per' + (sel.bucket === 'personal' ? ' on' : '') + '" data-b="personal">Personal</button></div>' +
+        '<label class="f">' + A.L('biz') + ' or personal?</label><div class="chips"><button class="chip biz' + (sel.bucket === 'business' ? ' on' : '') + '" data-b="business">' + A.L('biz') + '</button><button class="chip per' + (sel.bucket === 'personal' ? ' on' : '') + '" data-b="personal">Personal</button></div>' +
         '<label class="f">Category</label><div class="chips">' + tags.map(function (t) { return '<button class="chip' + (tg === t ? ' on' : '') + '" data-t="' + U.esc(t) + '">' + U.esc(t) + '</button>'; }).join('') + '</div>' +
         '<input class="in" id="be-custom" style="margin-top:8px" maxlength="30" placeholder="Or type your own tag">' +
         '<div class="err" id="be-err"></div><button class="btn green block" id="be-save">Save</button>', function (b) {

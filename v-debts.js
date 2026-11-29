@@ -19,8 +19,8 @@
   A.debtsPrintHTML = function () {
     function tbl(kind, title) {
       var l = listFor(kind), t = A.debtTotals(kind);
-      return '<h2>' + title + '</h2><table><tr><th>#</th><th>Date</th><th>Name</th><th>Description</th><th class="n">Amount</th><th class="n">Paid</th><th class="n">Balance</th><th>Due date</th><th>Status</th></tr>' +
-        (l.map(function (d, i) { var f = A.debtInfo(d); return '<tr><td>' + (i + 1) + '</td><td>' + U.fmtDayYear(d.date) + '</td><td>' + U.esc(d.name) + '</td><td>' + U.esc(d.desc || '') + '</td><td class="n">' + U.money2(d.amount) + '</td><td class="n">' + U.money2(f.paid) + '</td><td class="n">' + U.money2(f.bal) + '</td><td>' + (d.due ? U.fmtDayYear(d.due) : '') + '</td><td>' + f.label + '</td></tr>'; }).join('') || '<tr><td colspan="9">None</td></tr>') +
+      return '<h2>' + title + '</h2><table><tr><th>#</th><th>Date</th><th>Name</th><th>Phone</th><th>Description</th><th class="n">Amount</th><th class="n">Paid</th><th class="n">Balance</th><th>Due date</th><th>Status</th></tr>' +
+        (l.map(function (d, i) { var f = A.debtInfo(d); return '<tr><td>' + (i + 1) + '</td><td>' + U.fmtDayYear(d.date) + '</td><td>' + U.esc(d.name) + '</td><td>' + U.esc(d.phone || '') + '</td><td>' + U.esc(d.desc || '') + '</td><td class="n">' + U.money2(d.amount) + '</td><td class="n">' + U.money2(f.paid) + '</td><td class="n">' + U.money2(f.bal) + '</td><td>' + (d.due ? U.fmtDayYear(d.due) : '') + '</td><td>' + f.label + '</td></tr>'; }).join('') || '<tr><td colspan="10">None</td></tr>') +
         '</table><p><b>Outstanding: ' + U.money2(t.open) + '</b> (overdue ' + U.money2(t.over) + ')</p>';
     }
     return '<h1>Chil debtors and creditors: ' + U.esc(A.shopLabel()) + '</h1><p class="sub">Made ' + U.fmtDayYear(U.todayISO()) + '</p>' + tbl('owed', 'Creditors: people who owe me') + tbl('owe', 'Debtors: people I owe');
@@ -28,13 +28,14 @@
 
   function form(d, kind) {
     var isNew = !d;
-    d = d || { kind: kind, name: '', desc: '', amount: '', date: U.todayISO(), due: '' };
+    d = d || { kind: kind, name: '', phone: '', desc: '', amount: '', date: U.todayISO(), due: '' };
     var k = d.kind;
     function body() {
       return '<h2>' + (isNew ? 'Add to the list' : 'Edit entry') + '</h2>' +
         '<div class="chips" style="margin-top:8px"><button class="chip' + (k === 'owed' ? ' on' : '') + '" data-k="owed">Creditors</button><button class="chip' + (k === 'owe' ? ' on' : '') + '" data-k="owe">Debtors</button></div>' +
         '<p class="hint">' + (k === 'owed' ? 'A creditor: someone took goods or money from you and will pay you later.' : 'A debtor: you took stock or credit from a supplier and you will pay later.') + '</p>' +
         '<label class="f">' + (k === 'owed' ? 'Who owes you?' : 'Who do you owe?') + '</label><input class="in" id="d-name" maxlength="60" placeholder="Name" value="' + U.esc(d.name) + '">' +
+        '<label class="f">Phone number (to call about the debt)</label><input class="in" id="d-phone" type="tel" inputmode="tel" maxlength="20" placeholder="e.g. 0712 345 678" value="' + U.esc(d.phone || '') + '">' +
         '<label class="f">Description</label><input class="in" id="d-desc" maxlength="120" placeholder="e.g. 2 bags of sugar" value="' + U.esc(d.desc) + '">' +
         '<label class="f">Amount (KSh)</label><input class="in" id="d-amt" inputmode="decimal" placeholder="0" value="' + U.esc(d.amount) + '">' +
         '<div class="row"><div class="grow"><label class="f">Date given</label><input class="in" type="date" id="d-date" value="' + d.date + '"></div>' +
@@ -45,12 +46,12 @@
       A.sheet(body(), function (b) {
         U.$$('[data-k]', b).forEach(function (x) {
           x.onclick = function () {
-            d = { kind: k, name: U.$('#d-name', b).value, desc: U.$('#d-desc', b).value, amount: U.$('#d-amt', b).value, date: U.$('#d-date', b).value, due: U.$('#d-due', b).value, id: d.id, payments: d.payments };
+            d = { kind: k, name: U.$('#d-name', b).value, phone: U.$('#d-phone', b).value, desc: U.$('#d-desc', b).value, amount: U.$('#d-amt', b).value, date: U.$('#d-date', b).value, due: U.$('#d-due', b).value, id: d.id, payments: d.payments };
             k = x.getAttribute('data-k'); d.kind = k; draw();
           };
         });
         U.$('#d-save', b).onclick = function () {
-          var name = U.$('#d-name', b).value.trim(), desc = U.$('#d-desc', b).value.trim();
+          var name = U.$('#d-name', b).value.trim(), phone = U.$('#d-phone', b).value.trim(), desc = U.$('#d-desc', b).value.trim();
           var amt = C.Calc.evalExpr(U.$('#d-amt', b).value), date = U.$('#d-date', b).value, due = U.$('#d-due', b).value;
           var err = U.$('#d-err', b);
           if (!name) { err.textContent = 'Please enter a name.'; return; }
@@ -59,12 +60,12 @@
           if (due && due < date) { err.textContent = 'The pay date cannot be before the date given.'; return; }
           amt = U.round2(amt);
           if (isNew) {
-            S.D.debts.push({ id: U.uid(), kind: k, name: name, desc: desc, amount: amt, date: date, due: due || '', payments: [] });
+            S.D.debts.push({ id: U.uid(), kind: k, name: name, phone: phone, desc: desc, amount: amt, date: date, due: due || '', payments: [] });
           } else {
             var o = byId(d.id);
             var paid = U.sum(o.payments || [], function (p) { return p.amount; });
             if (amt < paid) { err.textContent = 'The amount cannot be less than what has already been paid (' + U.money(paid) + ').'; return; }
-            o.kind = k; o.name = name; o.desc = desc; o.amount = amt; o.date = date; o.due = due || '';
+            o.kind = k; o.name = name; o.phone = phone; o.desc = desc; o.amount = amt; o.date = date; o.due = due || '';
           }
           S.commit('debts'); st.debtView = k; A.closeSheet(); U.toast('Saved');
           if (st.tab === 'debts') A.refresh(); else A.go('debts');
@@ -127,13 +128,13 @@
       if (!l.length) {
         h += '<div class="empty"><b>' + (kind === 'owed' ? 'You have no creditors' : 'You have no debtors') + '</b>Tap the button below to write one down with its date, pay date and description.</div>';
       } else {
-        h += '<div class="tw"><table class="t"><thead><tr><th>#</th><th>Date</th><th class="name">Name</th><th>Description</th><th class="r">Amount</th><th class="r">Paid</th><th class="r">Balance</th><th>Pay by</th><th>Status</th></tr></thead><tbody>';
+        h += '<div class="tw"><table class="t"><thead><tr><th>#</th><th>Date</th><th class="name">Name</th><th>Phone</th><th>Description</th><th class="r">Amount</th><th class="r">Paid</th><th class="r">Balance</th><th>Pay by</th><th>Status</th></tr></thead><tbody>';
         l.forEach(function (d, n) {
           var i = A.debtInfo(d);
-          h += '<tr class="tx" data-id="' + d.id + '"><td class="mute">' + (n + 1) + '</td><td>' + U.fmtDay(d.date) + '</td><td class="name"><b>' + U.esc(d.name) + '</b></td><td class="desc">' + U.esc(d.desc || '') + (d.src === 'mpesa' ? ' <span class="dbadge">M-Pesa loan</span>' : ' <span class="dbadge man">not counted</span>') + '</td>' +
+          h += '<tr class="tx" data-id="' + d.id + '"><td class="mute">' + (n + 1) + '</td><td>' + U.fmtDay(d.date) + '</td><td class="name"><b>' + U.esc(d.name) + '</b></td><td>' + (d.phone ? '<a class="tel" href="tel:' + U.esc(d.phone.replace(/[^0-9+]/g, '')) + '">' + U.esc(d.phone) + '</a>' : '<span class="mute">—</span>') + '</td><td class="desc">' + U.esc(d.desc || '') + (d.src === 'mpesa' ? ' <span class="dbadge">M-Pesa loan</span>' : ' <span class="dbadge man">not counted</span>') + '</td>' +
             '<td class="r num">' + U.money2(d.amount) + '</td><td class="r num">' + U.money2(i.paid) + '</td><td class="r num"><b>' + U.money2(i.bal) + '</b></td><td>' + (d.due ? U.fmtDayYear(d.due) : '<span class="mute">—</span>') + '</td><td><span class="pill ' + pillCls(i.key) + '">' + i.label + '</span></td></tr>';
         });
-        h += '</tbody><tfoot><tr><td colspan="4">Outstanding total</td><td></td><td></td><td class="r num">' + U.money2(t.open) + '</td><td colspan="2"></td></tr></tfoot></table></div>';
+        h += '</tbody><tfoot><tr><td colspan="5">Outstanding total</td><td></td><td></td><td class="r num">' + U.money2(t.open) + '</td><td colspan="2"></td></tr></tfoot></table></div>';
       }
       h += '<button class="btn block" data-act="add">+ Add ' + (kind === 'owed' ? 'a creditor' : 'a debtor') + '</button>';
       if (l.length) h += '<div class="row" style="margin-top:10px"><button class="btn ghost grow" data-act="pdf">PDF</button><button class="btn ghost grow" data-act="xls">Excel</button></div>';
@@ -144,11 +145,11 @@
     mount: function (root) {
       A.select.set({
         row: 'tr.tx[data-id]', id: function (el) { return el.getAttribute('data-id'); },
-        header: 'Type\tDate\tName\tDescription\tAmount\tPaid\tBalance\tPay by\tStatus',
+        header: 'Type\tDate\tName\tPhone\tDescription\tAmount\tPaid\tBalance\tPay by\tStatus',
         text: function (el) {
           var d = byId(el.getAttribute('data-id')); if (!d) return '';
           var i = A.debtInfo(d);
-          return [d.kind === 'owed' ? 'Creditor (owes me)' : 'Debtor (I owe)', U.fmtDayYear(d.date), d.name, d.desc || '', U.money2(d.amount), U.money2(i.paid), U.money2(i.bal), d.due ? U.fmtDayYear(d.due) : '', i.label].join('\t');
+          return [d.kind === 'owed' ? 'Creditor (owes me)' : 'Debtor (I owe)', U.fmtDayYear(d.date), d.name, d.phone || '', d.desc || '', U.money2(d.amount), U.money2(i.paid), U.money2(i.bal), d.due ? U.fmtDayYear(d.due) : '', i.label].join('\t');
         }
       });
       U.$$('[data-v]', root).forEach(function (b) { b.onclick = function () { st.debtView = b.getAttribute('data-v'); A.refresh(); }; });

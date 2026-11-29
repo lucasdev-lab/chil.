@@ -10,7 +10,8 @@
       var names = {}; S.D.tx.forEach(function (r) { if (r.dir === 'in') names[U.key(r.name)] = 1; });
       var nc = Object.keys(names).length;
       return '<h1 class="page-title">More</h1>' +
-        item('customers', 'people', 'Customers', nc ? nc + (nc === 1 ? ' person' : ' people') + ' ranked by what they spent' : 'Ranked by what they spent') +
+        item('customers', 'people', A.L('cust'), nc ? nc + (nc === 1 ? ' person' : ' people') + ' ranked by what they spent' : 'Ranked by what they spent') +
+        (A.mode() === 'both' ? item('group', 'people', 'Group (merry-go-round)', 'Rounds, who paid, who receives next') : '') +
         item('debts', 'debt', 'Debtors and creditors', 'Creditors owe you KSh ' + U.money(d.open) + ' · you owe debtors KSh ' + U.money(c.open)) +
         item('bank', 'bank', 'Money in bank', 'Bank balances and cash taken to bank') +
         item('spend', 'spend', 'Expenditure', 'All your money out, by category') +

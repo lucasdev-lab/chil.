@@ -5,8 +5,8 @@
   st.spMonth = st.spMonth || 'all'; st.spOpen = st.spOpen || {};
 
   function inPeriod(d) { return st.spMonth === 'all' || U.monthKey(d) === st.spMonth; }
-  function groupName(b) { return b === 'business' ? 'Business' : b === 'personal' ? 'Personal' : b === 'savings' ? 'Savings' : 'Not sorted yet'; }
-  var ORDER = ['Business', 'Personal', 'Savings', 'Not sorted yet'];
+  function groupName(b) { return b === 'business' ? A.L('biz') : b === 'personal' ? 'Personal' : b === 'savings' ? 'Savings' : 'Not sorted yet'; }
+  function ORDERS() { return [A.L('biz'), 'Personal', 'Savings', 'Not sorted yet']; }
 
   // Every money-out item, one flat list.
   function items() {
@@ -38,7 +38,7 @@
       var c = g.cats[i.cat] = g.cats[i.cat] || { name: i.cat, total: 0, items: [] };
       c.total += i.amount; c.items.push(i); g.total += i.amount; grand += i.amount;
     });
-    var list = ORDER.filter(function (n) { return groups[n]; }).map(function (n) {
+    var list = ORDERS().filter(function (n) { return groups[n]; }).map(function (n) {
       var g = groups[n];
       g.catList = Object.keys(g.cats).map(function (k) { var c = g.cats[k]; c.total = U.round2(c.total); c.items.sort(function (a, b) { return a.ts < b.ts ? -1 : 1; }); return c; }).sort(function (a, b) { return b.total - a.total; });
       g.total = U.round2(g.total); return g;

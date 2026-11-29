@@ -1,0 +1,243 @@
+/* Chil: App modes. Business (default), Merry-go-round (chama), or both together. Rounds, who paid, who receives, arrears, payouts. */
+(function () {
+  var C = window.Chil, U = C.U, S = C.Store, A = C.A, st = A.st;
+
+  /* ---------- mode and labels ---------- */
+  var MODES = [
+    { id: 'business', name: 'Business', sub: 'A shop or any business. Sales, profit, customers, stock, closing reminders.' },
+    { id: 'chama', name: 'Merry-go-round only', sub: 'A chama. Rounds, who paid, who receives, arrears and payouts. No shop hours.' },
+    { id: 'both', name: 'Both', sub: 'Use your business and a merry-go-round together on the same phone.' }
+  ];
+  var LAB = {
+    biz: { business: 'Business', chama: 'Group', both: 'Business' },
+    cust: { business: 'Customers', chama: 'Members', both: 'Customers' },
+    shop: { business: 'My shop', chama: 'My group', both: 'My shop' }
+  };
+  A.mode = function () { var m = S.D.settings.mode; return m === 'chama' || m === 'both' ? m : 'business'; };
+  A.has = function (k) { var m = A.mode(); return k === 'business' ? m !== 'chama' : m !== 'business'; };
+  A.L = function (k) { return (LAB[k] || {})[A.mode()] || k; };
+  var CH_TAGS = { 'in': ['Contribution', 'Fine', 'Loan repaid', 'Business debt', 'Other'], out: ['Payout', 'Welfare', 'Transport', 'Savings', 'Bank charges', 'Business debt', 'Other'] };
+  A.modeTags = function (dir) {
+    var k = dir === 'in' ? 'in' : 'out', base = k === 'in' ? S.IN_TAGS : S.OUT_TAGS, md = A.mode();
+    if (md === 'chama') return CH_TAGS[k];
+    if (md === 'both') return base.concat(CH_TAGS[k].filter(function (t) { return base.indexOf(t) < 0; }));
+    return base;
+  };
+
+  A.setMode = function (m) { S.D.settings.mode = m; S.commit('settings'); };
+  A.modeSheet = function (after) {
+    var cur = A.mode();
+    A.sheet('<h2>How will you use Chil?</h2><p class="mute">Your records are never deleted when you change this. Only the extra tools and the category lists change.</p><div class="gap"></div>' +
+      MODES.map(function (m) { return '<button class="menu-it" data-m="' + m.id + '"><span class="grow"><b>' + m.name + (m.id === cur ? ' (now)' : '') + '</b><small>' + m.sub + '</small></span><span class="chev">›</span></button>'; }).join(''),
+      function (b) {
+        U.$$('[data-m]', b).forEach(function (x) { x.onclick = function () { A.setMode(x.getAttribute('data-m')); A.closeSheet(); U.toast('Mode changed'); if (after) after(); else { A.shell(); A.go('more'); } }; });
+      });
+  };
+  function modeName() { return MODES.filter(function (m) { return m.id === A.mode(); })[0].name; }
+
+  /* ---------- helpers ---------- */
+  function digits(s) { return String(s || '').replace(/\D/g, ''); }
+  function toks(n) { return U.key(n).split(' ').filter(function (x) { return x.length > 1; }); }
+  function matches(m, name) {
+    var ph = digits(m.phone), nd = digits(name);
+    if (ph.length >= 9 && nd.indexOf(ph.slice(-9)) >= 0) return true;
+    var mt = toks(m.name), nt = toks(name);
+    if (!mt.length || !nt.length) return false;
+    if (U.key(m.name) === U.key(name)) return true;
+    if (mt.length === 1) return nt.indexOf(mt[0]) === 0 || nt[0] === mt[0];
+    return mt.every(function (t) { return nt.indexOf(t) >= 0; });
+  }
+  function incoming(from, to) {
+    return S.D.tx.filter(function (r) { return r.dir === 'in' && r.bucket !== 'personal' && (!from || r.date >= from) && (!to || r.date < to); });
+  }
+  function cat(r) { return r.tag || 'No category'; }
+  function sortTs(rows) { return rows.slice().sort(function (a, b) { return a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0; }); }
+  function sumBy(rows) {
+    var m = {}, t = 0;
+    rows.forEach(function (r) { var k = cat(r); m[k] = m[k] || { n: 0, t: 0 }; m[k].n++; m[k].t += r.amount; t += r.amount; });
+    return { cats: Object.keys(m).sort(function (a, b) { return m[b].t - m[a].t; }).map(function (k) { return { cat: k, n: m[k].n, total: U.round2(m[k].t) }; }), total: U.round2(t) };
+  }
+  function addMonths(iso, n) {
+    var d = U.parseISO(iso), day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n);
+    var last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(day, last)); return U.toISO(d);
+  }
+  function title(t) { return '<h1>' + U.esc(t) + ' · ' + U.esc(A.shopLabel()) + '</h1><p class="sub">Made ' + U.fmtDayYear(U.todayISO()) + '</p>'; }
+  function trow(cells, cls) { return '<tr>' + cells.map(function (c, i) { return '<td' + (cls && cls[i] ? ' class="' + cls[i] + '"' : '') + '>' + c + '</td>'; }).join('') + '</tr>'; }
+  function months() {
+    var m = {}; S.D.tx.forEach(function (r) { m[U.monthKey(r.date)] = 1; }); m[U.monthKey(U.todayISO())] = 1;
+    return Object.keys(m).sort().reverse();
+  }
+  function monthSel(id, val) {
+    return '<select class="sel" id="' + id + '" style="width:auto"><option value="all"' + (val === 'all' ? ' selected' : '') + '>All time</option>' + months().map(function (k) { return '<option value="' + k + '"' + (k === val ? ' selected' : '') + '>' + U.monthLabel(k) + '</option>'; }).join('') + '</select>';
+  }
+  function plabel(mk) { return mk === 'all' ? 'All time' : U.monthLabel(mk); }
+  function inMonth(r, mk) { return mk === 'all' || U.monthKey(r.date) === mk; }
+
+  var origBiz = A.V.biz;
+  /* ---------- merry-go-round ---------- */
+  function cfg() { return S.D.settings.chama; }
+  function rStart(g, i) { return g.freq === 'monthly' ? addMonths(g.start, i) : U.addDays(g.start, 7 * i); }
+  function curRound(g) {
+    var t = U.todayISO(), i = -1;
+    if (t < g.start) return -1;
+    while (rStart(g, i + 1) <= t && i < 2000) i++;
+    return i;
+  }
+  A.chamaCalc = function () {
+    var g = cfg(); if (!g || !g.members.length) return null;
+    var n = g.members.length, cur = curRound(g), cyc = cur < 0 ? 0 : Math.floor(cur / n), first = cyc * n;
+    var all = incoming(g.start);
+    function paidIn(mi, i) {
+      var m = g.members[mi], from = rStart(g, i), to = rStart(g, i + 1);
+      var man = g.pays.filter(function (p) { return p.mid === m.id && p.round === i; });
+      var auto = all.filter(function (r) { return r.date >= from && r.date < to && matches(m, r.name); });
+      return { man: man, auto: auto, total: U.round2(U.sum(man, function (p) { return p.amount; }) + U.sum(auto, function (r) { return r.amount; })) };
+    }
+    var arrears = g.members.map(function (m, mi) {
+      var owed = 0, rounds = 0;
+      for (var i = 0; i <= cur; i++) { var p = paidIn(mi, i).total; if (p < g.amount) { owed += g.amount - p; rounds++; } }
+      return { m: m, owed: U.round2(owed), rounds: rounds };
+    });
+    return { g: g, n: n, cur: cur, cyc: cyc, first: first, paidIn: paidIn, arrears: arrears };
+  };
+  function potOf(c, i) { var t = 0; for (var mi = 0; mi < c.n; mi++) t += c.paidIn(mi, i).total; return U.round2(t); }
+  function payoutOf(g, i) { return g.payouts.filter(function (x) { return x.round === i; })[0]; }
+  function chamaSetup() {
+    var g = cfg() || { name: '', amount: '', freq: 'monthly', start: U.todayISO(), members: [], pays: [], payouts: [] };
+    var members = g.members.map(function (m) { return { id: m.id, name: m.name, phone: m.phone || '' }; });
+    var freq = g.freq;
+    function draw(keep) {
+      var cur = keep || { name: g.name, amount: g.amount, start: g.start };
+      A.sheet('<h2>' + (cfg() ? 'Group settings' : 'Set up your merry-go-round') + '</h2><label class="f">Group name</label><input class="in" id="cg-name" maxlength="40" value="' + U.esc(cur.name) + '" placeholder="e.g. Umoja Chama">' +
+        '<label class="f">Each member pays (KSh) every round</label><input class="in" id="cg-amt" inputmode="decimal" value="' + U.esc(cur.amount) + '">' +
+        '<label class="f">How often?</label><div class="chips"><button class="chip' + (freq === 'weekly' ? ' on' : '') + '" data-f="weekly">Every week</button><button class="chip' + (freq === 'monthly' ? ' on' : '') + '" data-f="monthly">Every month</button></div>' +
+        '<label class="f">First round date</label><input class="in" type="date" id="cg-start" value="' + cur.start + '">' +
+        '<label class="f">Members, in the order they receive</label>' + (members.map(function (m, i) { return '<div class="list-item"><span class="rank">' + (i + 1) + '</span><div class="grow"><b>' + U.esc(m.name) + '</b><small>' + U.esc(m.phone) + '</small></div><button class="btn small ghost" data-up="' + i + '"' + (i ? '' : ' disabled') + '>↑</button><button class="btn small ghost" data-rm="' + i + '">✕</button></div>'; }).join('') || '<p class="hint">No members yet.</p>') +
+        '<div class="row" style="margin-top:8px"><input class="in grow" id="cg-mn" maxlength="50" placeholder="Member name"><input class="in" id="cg-mp" type="tel" maxlength="20" placeholder="Phone" style="width:42%"></div><button class="btn ghost block" id="cg-add" style="margin-top:8px">+ Add member</button>' +
+        '<div class="err" id="cg-err"></div><button class="btn green block" id="cg-save">Save</button>', function (b) {
+        function snap() { return { name: U.$('#cg-name', b).value, amount: U.$('#cg-amt', b).value, start: U.$('#cg-start', b).value }; }
+        U.$$('[data-f]', b).forEach(function (x) { x.onclick = function () { var s = snap(); freq = x.getAttribute('data-f'); draw(s); }; });
+        U.$$('[data-up]', b).forEach(function (x) { x.onclick = function () { var s = snap(), i = +x.getAttribute('data-up'), t = members[i]; members[i] = members[i - 1]; members[i - 1] = t; draw(s); }; });
+        U.$$('[data-rm]', b).forEach(function (x) { x.onclick = function () { var s = snap(); members.splice(+x.getAttribute('data-rm'), 1); draw(s); }; });
+        U.$('#cg-add', b).onclick = function () {
+          var s = snap(), nm = U.$('#cg-mn', b).value.trim(), ph = U.$('#cg-mp', b).value.trim();
+          if (!nm) { U.$('#cg-err', b).textContent = 'Type the member name first.'; return; }
+          members.push({ id: U.uid(), name: nm, phone: ph }); draw(s);
+        };
+        U.$('#cg-save', b).onclick = function () {
+          var s = snap(), a = C.Calc.evalExpr(s.amount), err = U.$('#cg-err', b);
+          if (!s.name.trim()) { err.textContent = 'Please type the group name.'; return; }
+          if (a == null || a <= 0) { err.textContent = 'Please type the amount each member pays.'; return; }
+          if (!s.start) { err.textContent = 'Please pick the first round date.'; return; }
+          if (members.length < 2) { err.textContent = 'Add at least 2 members.'; return; }
+          var old = cfg();
+          S.D.settings.chama = { name: s.name.trim(), amount: U.round2(a), freq: freq, start: s.start, members: members, pays: old ? old.pays : [], payouts: old ? old.payouts : [] };
+          S.commit('settings'); A.closeSheet(); U.toast('Saved'); A.refresh();
+        };
+      });
+    }
+    draw();
+  }
+  function cellSheet(mi, i) {
+    var c = A.chamaCalc(), g = c.g, m = g.members[mi], p = c.paidIn(mi, i), need = U.round2(Math.max(0, g.amount - p.total));
+    A.sheet('<h2>' + U.esc(m.name) + '</h2><p class="mute">Round ' + (i + 1) + ' · ' + U.fmtDayYear(rStart(g, i)) + ' · should pay ' + U.money(g.amount) + '</p>' +
+      p.auto.map(function (r) { return '<div class="list-item"><div class="grow"><span>' + U.fmtDayYear(r.date) + '</span><small>From M-Pesa</small></div><b class="num pos">' + U.money2(r.amount) + '</b></div>'; }).join('') +
+      p.man.map(function (x) { return '<div class="list-item"><div class="grow"><span>' + U.fmtDayYear(x.date) + '</span><small>Written by you</small></div><b class="num pos">' + U.money2(x.amount) + '</b><button class="btn small ghost" data-del="' + x.id + '">Delete</button></div>'; }).join('') +
+      '<div class="list-item"><div class="grow"><b>Paid so far</b></div><b class="num">' + U.money2(p.total) + '</b></div>' +
+      '<label class="f">Record a payment (cash or other)</label><input class="in" id="cl-amt" inputmode="decimal" value="' + (need || '') + '"><label class="f">Date</label><input class="in" type="date" id="cl-date" value="' + U.todayISO() + '"><div class="err" id="cl-err"></div><button class="btn green block" id="cl-save">Save payment</button>', function (b) {
+      U.$('#cl-save', b).onclick = function () {
+        var a = C.Calc.evalExpr(U.$('#cl-amt', b).value), d = U.$('#cl-date', b).value;
+        if (a == null || a <= 0) { U.$('#cl-err', b).textContent = 'Please type an amount above 0.'; return; }
+        g.pays.push({ id: U.uid(), mid: m.id, round: i, amount: U.round2(a), date: d || U.todayISO() }); S.commit('settings'); A.closeSheet(); U.toast('Saved'); A.refresh();
+      };
+      U.$$('[data-del]', b).forEach(function (x) { x.onclick = function () { g.pays = g.pays.filter(function (y) { return y.id !== x.getAttribute('data-del'); }); S.commit('settings'); A.closeSheet(); A.refresh(); }; });
+    });
+  }
+  function chamaReportHTML(c) {
+    var g = c.g, h = title('Merry-go-round: ' + g.name) + '<p class="sub">Each member pays ' + U.money2(g.amount) + ' ' + (g.freq === 'weekly' ? 'every week' : 'every month') + '</p>';
+    h += '<table><tr><th>Member</th>' + range(c).map(function (i) { return '<th class="n">R' + (i + 1) + '</th>'; }).join('') + '<th class="n">Paid</th></tr>' +
+      g.members.map(function (m, mi) { var t = 0; return '<tr><td>' + U.esc(m.name) + '</td>' + range(c).map(function (i) { var p = c.paidIn(mi, i).total; t += p; return '<td class="n">' + (i > c.cur ? '' : U.money2(p)) + '</td>'; }).join('') + '<td class="n">' + U.money2(U.round2(t)) + '</td></tr>'; }).join('') + '</table>';
+    h += '<h2>Who receives</h2><table><tr><th>Round</th><th>Date</th><th>Receiver</th><th class="n">Collected</th><th>Payout</th></tr>' + range(c).map(function (i) { var po = payoutOf(g, i); return trow(['R' + (i + 1), U.fmtDayYear(rStart(g, i)), U.esc(g.members[i % c.n].name), i > c.cur ? '' : U.money2(potOf(c, i)), po ? 'Paid ' + U.money2(po.amount) + ' on ' + U.fmtDayYear(po.date) : (i <= c.cur ? 'Not yet' : '')], ['', '', '', 'n', '']); }).join('') + '</table>';
+    var ar = c.arrears.filter(function (a) { return a.owed > 0; });
+    h += '<h2>Arrears</h2>' + (ar.length ? '<table><tr><th>Member</th><th class="n">Rounds behind</th><th class="n">Owes</th></tr>' + ar.map(function (a) { return trow([U.esc(a.m.name), a.rounds, U.money2(a.owed)], ['', 'n', 'n']); }).join('') + '</table>' : '<p>Everyone is up to date.</p>');
+    return h;
+  }
+  function range(c) { var r = []; for (var i = c.first; i < c.first + c.n; i++) r.push(i); return r; }
+  function chamaXLSX(c) {
+    var g = c.g, rows = [['Member'].concat(range(c).map(function (i) { return 'R' + (i + 1) + ' ' + U.fmtDay(rStart(g, i)); })).concat(['Paid', 'Arrears'])];
+    g.members.forEach(function (m, mi) { var t = 0; rows.push([m.name].concat(range(c).map(function (i) { var p = c.paidIn(mi, i).total; t += p; return i > c.cur ? '' : { m: p }; })).concat([{ m: U.round2(t) }, { m: c.arrears[mi].owed }])); });
+    var r2 = [['Round', 'Date', 'Receiver', 'Collected', 'Payout paid']];
+    range(c).forEach(function (i) { var po = payoutOf(g, i); r2.push(['R' + (i + 1), { d: rStart(g, i) }, g.members[i % c.n].name, i > c.cur ? '' : { m: potOf(c, i) }, po ? { m: po.amount } : '']); });
+    var cols = [26]; range(c).forEach(function () { cols.push(14); }); cols.push(14, 14);
+    return C.Xlsx.build([{ name: 'Who paid', cols: cols, rows: rows }, { name: 'Who receives', cols: [10, 14, 26, 14, 14], rows: r2 }]);
+  }
+  function chamaView() {
+    var g = cfg(), h = '<h1 class="page-title">Group (merry-go-round)</h1>';
+    if (!g) return h + '<div class="empty"><b>Set up your merry-go-round</b>Add the members, how much each pays and how often. Chil tracks who paid and who receives next.</div><button class="btn block" id="cg-setup">Set up now</button>';
+    var c = A.chamaCalc();
+    if (!c) return h + '<button class="btn block" id="cg-setup">Add members</button>';
+    var cur = c.cur, recv = cur >= 0 ? g.members[cur % c.n] : null, nextI = cur + 1, next = g.members[nextI % c.n];
+    h += '<div class="card"><h3>' + U.esc(g.name) + '</h3><div class="list-item"><div class="grow"><small>Each member pays</small><b>' + U.money(g.amount) + ' ' + (g.freq === 'weekly' ? 'every week' : 'every month') + '</b></div><button class="btn small ghost" id="cg-setup">Edit</button></div></div>';
+    if (cur < 0) h += '<div class="banner">Your first round starts on ' + U.fmtDayYear(g.start) + '. First to receive: <b>' + U.esc(g.members[0].name) + '</b>.</div>';
+    else {
+      var pot = potOf(c, cur), exp = g.amount * c.n, po = payoutOf(g, cur);
+      h += '<div class="card"><h3>Round ' + (cur + 1) + ' · ' + U.fmtDayYear(rStart(g, cur)) + '</h3><div class="list-item"><div class="grow"><small>Receives this round</small><b>' + U.esc(recv.name) + '</b></div><b class="num pos">' + U.money(pot) + '</b></div><p class="hint" style="margin:6px 0">Collected ' + U.money(pot) + ' of ' + U.money(exp) + '</p>' +
+        (po ? '<p class="hint" style="margin:6px 0"><b>Payout of ' + U.money(po.amount) + ' paid on ' + U.fmtDayYear(po.date) + '.</b></p><button class="btn ghost small" id="cg-unpay">Undo payout</button>' : '<button class="btn green block" id="cg-pay">Record payout to ' + U.esc(recv.name) + '</button>') +
+        '<div class="list-item" style="margin-top:8px"><div class="grow"><small>Next to receive</small><b>' + U.esc(next.name) + '</b></div><small>' + U.fmtDayYear(rStart(g, nextI)) + '</small></div></div>';
+    }
+    h += '<div class="card"><h3>Who paid · cycle ' + (c.cyc + 1) + '</h3><div class="tw"><table class="t cmp"><thead><tr><th class="name">Member</th>' + range(c).map(function (i) { return '<th class="r">R' + (i + 1) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      g.members.map(function (m, mi) {
+        return '<tr><td class="name"><b>' + U.esc(m.name) + '</b></td>' + range(c).map(function (i) {
+          var p = c.paidIn(mi, i).total, txt = i > cur ? '' : p >= g.amount ? '<span class="pos">✓</span>' : p > 0 ? '<span class="neg">' + U.money(p) + '</span>' : '<span class="neg">–</span>';
+          return '<td class="r" data-cell="' + mi + ':' + i + '" style="cursor:pointer;' + (i === cur ? 'background:rgba(127,127,127,.12)' : '') + '">' + (txt || '<span class="mute">·</span>') + '</td>';
+        }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div><p class="hint">✓ paid in full · a number is part-paid · – not paid. Tap a box to record a payment. M-Pesa money from a member is counted automatically.</p></div>';
+    var ar = c.arrears.filter(function (a) { return a.owed > 0; }).sort(function (a, b) { return b.owed - a.owed; });
+    h += '<div class="card"><h3>Arrears</h3>' + (ar.length ? ar.map(function (a) { return '<div class="list-item"><div class="grow"><b>' + U.esc(a.m.name) + '</b><small>' + a.rounds + (a.rounds === 1 ? ' round' : ' rounds') + ' behind' + (a.m.phone ? ' · ' + U.esc(a.m.phone) : '') + '</small></div><b class="num neg">' + U.money(a.owed) + '</b></div>'; }).join('') : '<p class="hint">Everyone is up to date.</p>') + '</div>';
+    h += '<div class="row"><button class="btn grow" id="cg-rep">Print report</button><button class="btn ghost grow" id="cg-xls">Excel</button></div>';
+    return h;
+  }
+  function chamaMount(root) {
+    var su = U.$('#cg-setup', root); if (su) su.onclick = chamaSetup;
+    var g = cfg(); if (!g) return;
+    var c = A.chamaCalc(); if (!c) return;
+    U.$$('[data-cell]', root).forEach(function (el) { el.onclick = function () { var p = el.getAttribute('data-cell').split(':'); if (+p[1] > c.cur) { U.toast('This round has not started yet'); return; } cellSheet(+p[0], +p[1]); }; });
+    var pay = U.$('#cg-pay', root);
+    if (pay) pay.onclick = function () {
+      var pot = potOf(c, c.cur);
+      A.sheet('<h2>Record payout</h2><p class="mute">Round ' + (c.cur + 1) + ' to ' + U.esc(g.members[c.cur % c.n].name) + '</p><label class="f">Amount paid out (KSh)</label><input class="in" id="po-amt" inputmode="decimal" value="' + pot + '"><label class="f">Date</label><input class="in" type="date" id="po-date" value="' + U.todayISO() + '"><div class="err" id="po-err"></div><button class="btn green block" id="po-save">Save</button>', function (b) {
+        U.$('#po-save', b).onclick = function () {
+          var a = C.Calc.evalExpr(U.$('#po-amt', b).value); if (a == null || a <= 0) { U.$('#po-err', b).textContent = 'Please type an amount above 0.'; return; }
+          g.payouts.push({ round: c.cur, amount: U.round2(a), date: U.$('#po-date', b).value || U.todayISO() }); S.commit('settings'); A.closeSheet(); U.toast('Payout saved'); A.refresh();
+        };
+      });
+    };
+    var un = U.$('#cg-unpay', root); if (un) un.onclick = function () { g.payouts = g.payouts.filter(function (x) { return x.round !== c.cur; }); S.commit('settings'); A.refresh(); };
+    U.$('#cg-rep', root).onclick = function () { C.Export.print(chamaReportHTML(c), 'Chil merry-go-round report'); };
+    U.$('#cg-xls', root).onclick = function () { U.download('Chil-merry-go-round-' + U.todayISO() + '.xlsx', chamaXLSX(c), C.Xlsx.MIME); };
+  }
+
+  /* ---------- tabs follow the mode ---------- */
+  A.V.group = { html: chamaView, mount: chamaMount };
+  A.V.biz = {
+    html: function () { return A.mode() === 'chama' ? chamaView() : origBiz.html(); },
+    mount: function (root) { if (A.mode() === 'chama') chamaMount(root); else if (origBiz.mount) origBiz.mount(root); }
+  };
+  Object.keys(origBiz).forEach(function (k) { if (!A.V.biz[k]) A.V.biz[k] = origBiz[k]; });
+
+  /* ---------- Settings card ---------- */
+  A.modeCardHTML = function () {
+    return '<div class="card"><h3>App mode</h3><div class="list-item"><div class="grow"><b>' + modeName() + '</b><small>Business, Merry-go-round or both</small></div><button class="btn small ghost" id="s-mode">Change</button></div></div>';
+  };
+  var origMoreHtml = A.V.more.html, origMoreMount = A.V.more.mount;
+  A.V.more.html = function () {
+    var h = origMoreHtml();
+    h = h.replace('<h3>My shop</h3>', '<h3>' + A.L('shop') + '</h3>');
+    var i = h.indexOf('<div class="card"><h3>My SIM cards</h3>');
+    return i < 0 ? h : h.slice(0, i) + A.modeCardHTML() + h.slice(i);
+  };
+  A.V.more.mount = function (root) {
+    origMoreMount(root);
+    var b = U.$('#s-mode', root); if (b) b.onclick = function () { A.modeSheet(function () { A.shell(); A.refresh(); }); };
+  };
+})();
