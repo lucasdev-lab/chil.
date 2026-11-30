@@ -77,6 +77,11 @@
 
   U.download = function (filename, content, mime) {
     var blob = content instanceof Blob ? content : new Blob([content], { type: mime || 'application/octet-stream' });
+    if (window.ChilApp && window.ChilApp.saveFile) { // inside the Android app
+      var fr = new FileReader();
+      fr.onload = function () { var ok = false; try { ok = window.ChilApp.saveFile(filename, blob.type || mime || 'application/octet-stream', String(fr.result).split(',')[1] || ''); } catch (e) { ok = false; } U.toast(ok ? 'Saved in your Downloads folder: ' + filename : 'Could not save the file', 4200); };
+      fr.readAsDataURL(blob); return;
+    }
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url; a.download = filename;

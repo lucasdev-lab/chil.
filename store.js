@@ -1,7 +1,12 @@
 /* Chil storage: everything lives on this phone, in localStorage. */
 (function () {
   var C = window.Chil;
-  var KEYS = { settings: 'chil.settings', tx: 'chil.tx', rules: 'chil.rules', biz: 'chil.biz', debts: 'chil.debts', cash: 'chil.cash' };
+  var KEYS = { settings: 'settings', tx: 'tx', rules: 'rules', biz: 'biz', debts: 'debts', cash: 'cash' };
+  // Accounts (profiles). The first account keeps the old key names, so nothing changes for existing users.
+  var PROF_KEY = 'chil.profiles', active = 'p1';
+  function keyOf(k, id) { id = id || active; return id === 'p1' ? 'chil.' + KEYS[k] : 'chil.' + id + '.' + KEYS[k]; }
+  function readReg() { try { var r = JSON.parse(localStorage.getItem(PROF_KEY) || 'null'); if (r && Array.isArray(r.list) && r.list.length) return r; } catch (e) { /* ignore */ } return null; }
+  function writeReg(r) { try { localStorage.setItem(PROF_KEY, JSON.stringify(r)); } catch (e) { /* ignore */ } }
   var DEFAULT_SETTINGS = {
     shopName: '', openAt: '', closeAt: '', days: [1, 2, 3, 4, 5, 6],
     openMsg: "Let's get to work. Make the day fruitful.",
@@ -17,12 +22,12 @@
 
   function read(k, def) {
     try {
-      var v = localStorage.getItem(KEYS[k]);
+      var v = localStorage.getItem(keyOf(k));
       return v ? JSON.parse(v) : def;
     } catch (e) { return def; }
   }
   function write(k, v) {
-    try { localStorage.setItem(KEYS[k], JSON.stringify(v)); return true; }
+    try { localStorage.setItem(keyOf(k), JSON.stringify(v)); return true; }
     catch (e) {
       if (!warned) { warned = true; C.U.toast('Could not save. Phone storage may be full or blocked.', 5000); }
       return false;
@@ -95,7 +100,25 @@
   var Store = {
     D: D,
     init: function () {
+      var reg = readReg();
+      if (!reg) {
+        var old = {}; try { old = JSON.parse(localStorage.getItem('chil.settings') || '{}') || {}; } catch (e) { old = {}; }
+        var t = old.mode === 'chama' ? 'chama' : 'business';
+        reg = { active: 'p1', list: [{ id: 'p1', name: old.shopName || (t === 'chama' ? 'My group' : 'My shop'), type: t }] };
+        // Version 1.0.9 and 1.0.10 had a "Both" mode. Move the merry-go-round into its own account.
+        if (old.mode === 'both' && old.chama) {
+          var ns = JSON.parse(JSON.stringify(DEFAULT_SETTINGS)); ns.mode = 'chama'; ns.shopName = old.chama.name || 'Merry-go-round'; ns.setupDone = true; ns.chama = old.chama;
+          try { localStorage.setItem('chil.p2.settings', JSON.stringify(ns)); } catch (e) { /* ignore */ }
+          delete old.chama; old.mode = 'business';
+          try { localStorage.setItem('chil.settings', JSON.stringify(old)); } catch (e) { /* ignore */ }
+          reg.list.push({ id: 'p2', name: ns.shopName, type: 'chama' });
+        }
+        writeReg(reg);
+      }
+      active = reg.list.some(function (x) { return x.id === reg.active; }) ? reg.active : reg.list[0].id;
       D.settings = mergeSettings(read('settings', {}));
+      var pr = reg.list.filter(function (x) { return x.id === active; })[0];
+      if (pr && pr.type && D.settings.mode !== pr.type) D.settings.mode = pr.type;
       D.tx = read('tx', []);
       D.rules = read('rules', {});
       D.biz = cleanBiz(read('biz', null));
@@ -114,7 +137,7 @@
     },
     exportAll: function () {
       return {
-        app: 'chil', version: 1, exportedAt: new Date().toISOString(),
+        app: 'chil', version: 1, exportedAt: new Date().toISOString(), account: (Store.profiles().list.filter(function (x) { return x.id === active; })[0] || {}).name,
         settings: D.settings, tx: D.tx, rules: D.rules, biz: D.biz, debts: D.debts, cash: D.cash
       };
     },
@@ -134,8 +157,29 @@
       Store.commit();
       return { ok: true, counts: { tx: D.tx.length, debts: D.debts.length } };
     },
+    // ----- accounts -----
+    profiles: function () { var r = readReg() || { active: active, list: [{ id: active, name: 'My shop', type: 'business' }] }; return { active: active, list: r.list }; },
+    profileType: function () { var p = Store.profiles().list.filter(function (x) { return x.id === active; })[0]; return p ? p.type : 'business'; },
+    setProfileType: function (t) {
+      var r = readReg(); if (!r) return; r.list.forEach(function (x) { if (x.id === active) x.type = t; }); writeReg(r);
+      D.settings.mode = t; Store.commit('settings');
+    },
+    setProfileName: function (n, id) { var r = readReg(); if (!r) return; r.list.forEach(function (x) { if (x.id === (id || active)) x.name = n; }); writeReg(r); },
+    addProfile: function (name, type) {
+      var r = readReg(), n = 2; while (r.list.some(function (x) { return x.id === 'p' + n; })) n++;
+      var id = 'p' + n, ns = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+      ns.mode = type; ns.shopName = name; ns.setupDone = type === 'chama'; if (type === 'chama') { ns.installedAt = new Date().toISOString(); }
+      try { localStorage.setItem(keyOf('settings', id), JSON.stringify(ns)); } catch (e) { return null; }
+      r.list.push({ id: id, name: name, type: type }); writeReg(r); return id;
+    },
+    switchTo: function (id) { var r = readReg(); if (!r || !r.list.some(function (x) { return x.id === id; })) return false; r.active = id; writeReg(r); return true; },
+    deleteProfile: function (id) {
+      var r = readReg(); if (!r || r.list.length < 2 || id === active) return false;
+      Object.keys(KEYS).forEach(function (k) { try { localStorage.removeItem(keyOf(k, id)); } catch (e) { /* ignore */ } });
+      r.list = r.list.filter(function (x) { return x.id !== id; }); writeReg(r); return true;
+    },
     wipe: function () {
-      Object.keys(KEYS).forEach(function (k) { try { localStorage.removeItem(KEYS[k]); } catch (e) { /* ignore */ } });
+      Object.keys(KEYS).forEach(function (k) { try { localStorage.removeItem(keyOf(k)); } catch (e) { /* ignore */ } });
       Store.init();
     },
     // Tags the user can pick from.

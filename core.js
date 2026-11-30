@@ -324,7 +324,7 @@
 
   /* ---------- rendering ---------- */
   var NAV = [['money', 'Money', 'money'], ['sum', 'Summary', 'sum'], ['add', 'Add', 'plus'], ['biz', 'Business', 'biz'], ['menu', 'More', 'more']];
-  var MORE_TABS = ['menu', 'customers', 'group', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
+  var MORE_TABS = ['menu', 'customers', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
 
   A.shell = function () {
     var s = S.D.settings;
@@ -334,9 +334,10 @@
       return '<button data-tab="' + t[0] + '" class="' + (on ? 'on' : '') + '">' + A.IC[t[2]] + (t[0] === 'biz' && A.L ? A.L('biz') : t[1]) + '</button>';
     }).join('');
     U.$('#app').innerHTML =
-      '<div class="top"><div class="lockup">' + C.Logo.icon(30) + C.Logo.wordmark(20) + '</div><div class="shop">' + U.esc(s.shopName) + '</div>' +
+      '<div class="top"><div class="lockup">' + C.Logo.icon(30) + C.Logo.wordmark(20) + '</div><button class="shop acc-btn" id="acc-sw" aria-label="My accounts">' + U.esc(s.shopName || 'My account') + ' ▾</button>' +
       '<button class="icon-btn" data-tab="search" aria-label="Search">' + A.IC.search + '</button><button class="icon-btn" data-tab="more" aria-label="Settings">' + A.IC.gear + '</button></div>' +
       '<div id="main"></div><nav class="nav">' + nav + '</nav>';
+    var asw = U.$('#acc-sw'); if (asw) asw.onclick = function () { if (A.accountsSheet) A.accountsSheet(); };
     U.$$('[data-tab]', U.$('#app')).forEach(function (b) {
       b.onclick = function () {
         var t = b.getAttribute('data-tab');
@@ -367,7 +368,7 @@
       U.toast('Press back again to exit', 2200, 'exit');
     });
   };
-  A.MORE_SUB = ['customers', 'group', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
+  A.MORE_SUB = ['customers', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
   A.backTarget = function () { return A.MORE_SUB.indexOf(A.st.tab) >= 0 && A.st.from === 'menu' ? 'menu' : 'money'; };
   A.go = function (tab, silent) {
     var prev = A.st.tab;

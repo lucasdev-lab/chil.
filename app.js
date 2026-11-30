@@ -69,7 +69,7 @@
   setInterval(subWatch, 60000);
   setInterval(function () { if (A.st.tab === 'money' && !document.hidden && !U.$('#sheet.open')) { var m = U.$('#main'); if (m && !U.$('#screen-host .screen')) A.refresh(); } }, 60000);
 
-  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !window.ChilApp) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { /* offline use is optional */ }); });
   }
   boot();

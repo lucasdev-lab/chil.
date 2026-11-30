@@ -98,6 +98,7 @@
         window.removeEventListener('afterprint', done);
       }
       window.addEventListener('afterprint', done);
+      if (window.ChilApp && window.ChilApp.printPage) { setTimeout(function () { try { window.ChilApp.printPage(); } catch (e) { /* ignore */ } setTimeout(done, 20000); }, 60); return; }
       setTimeout(function () { try { window.print(); } catch (e) { done(); } }, 60);
     },
 

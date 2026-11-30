@@ -1,15 +1,17 @@
 /* Chil: Help. Guide through each tab, FAQ, what to do if something goes wrong, and a short quiz. */
 (function () {
   var C = window.Chil, U = C.U, A = C.A;
-  var st = A.st; st.hp = st.hp || { sec: 'guide', open: {}, quiz: null };
+  var st = A.st; st.hp = st.hp || { sec: 'train', open: {}, quiz: null };
 
   var GUIDE = [
     ['Money', 'Open Money and tap +. Paste your M-Pesa and bank messages (copy them from your Messages app) and tap Read. Chil lists each one as money in or money out. For every item choose Business or Personal and a category tag (money out sent to Savings needs no tag). At the top, type your cash when you open and your cash when you close. Chil works out the cash sales. Add any cash you spent with Cash used, and any cash you put in the bank with Cash taken to bank.'],
+    ['Reports to WhatsApp (Settings)', 'Turn on Reports, choose daily, weekly or monthly, a time, and add the WhatsApp numbers. When it is time, a Send banner shows on Money. Tap it, tap a number, and the full PDF report of every section is ready to send. In the Android app WhatsApp opens on that number with the PDF attached. On the website version the PDF is saved and the chat opens, then attach the PDF. Add to my calendar gives you an alarm that rings even when Chil is closed.'],
+    ['Training (More)', 'A short lesson for first-time users: add messages, choose categories, type cash, look at Summary, set closing time and save a backup. Steps tick by themselves.'],
     ['Money in bank (More)', 'Shows each bank account, its balance from your latest bank message, and the bank money in and out. Tap Cash taken to bank to record cash you deposited. That lowers your cash in hand and raises the bank. Tap Set to type a balance yourself.'],
     ['Summary', 'Shows how much came in, how much went out, and what is left, for a day, a month or a range. Use it to compare periods and see which categories took your money.'],
     ['Business', 'Shows sales, profit and a balance sheet built from your messages and your Business rows. Add stock bought and other business costs that M-Pesa does not show. Type your stock value yourself when you count it. Capital is the money you started with.'],
     ['Customers (More)', 'Everyone who paid you by M-Pesa, ranked by total spent. Tap a name to see payments. Print or save a report for one customer or all customers. Family and friends can be hidden.'],
-    ['App mode (Settings)', 'Choose Business, Merry-go-round only, or Both. Your records are never deleted when you change it. Merry-go-round adds a Group page with rounds, who paid, who receives next, arrears and payouts. With Both, the Group page is in More. Shop hours and closing reminders are only for Business.'],
+    ['Several accounts', 'Tap the name at the top (with the little arrow) to switch accounts or add one. Each account is separate, like two WhatsApp accounts: its own records, debts and settings. Choose Business or Merry-go-round for each one. You can add as many as you need. All accounts use the same activation code, and all M-Pesa messages you add in any account count together for your daily limit. Merry-go-round accounts have a Group page with rounds, who paid, who receives next, arrears and payouts. Shop hours and closing reminders are only for Business accounts.'],
     ['Debtors and creditors (More)', 'Creditors are people who owe you. Debtors are people you owe. Add the amount, a due date and record each payment. Long-press a row to select several and copy them.'],
     ['Expenditure (More)', 'All your money out in one place: grouped Business, Personal, Savings, then by category with totals. Tap a category to see when and on what. Choose a month or all time, then print or save to Excel.'],
     ['Calculator and Search (More)', 'Calculator is for quick sums. Search finds names, amounts, categories and M-Pesa codes.'],
@@ -74,15 +76,17 @@
 
   A.V.help = {
     html: function () {
-      var s = st.hp.sec, tabs = [['guide', 'Guide'], ['faq', 'FAQ'], ['wrong', 'Problems'], ['quiz', 'Quiz']];
+      var s = st.hp.sec, tabs = [['train', 'Training'], ['guide', 'Guide'], ['faq', 'FAQ'], ['wrong', 'Problems'], ['quiz', 'Quiz']];
       var h = '<h1 class="page-title">Help and FAQ</h1><div class="seg">' + tabs.map(function (t) { return '<button data-s="' + t[0] + '" class="' + (s === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>';
-      if (s === 'guide') h += '<p class="mute">A short walk through each tab.</p>' + acc(GUIDE, 'g');
+      if (s === 'train') h += '<p class="mute">A quick lesson for first-time users.</p>' + (A.trainHTML ? A.trainHTML() : '');
+      else if (s === 'guide') h += '<p class="mute">A short walk through each tab.</p>' + acc(GUIDE, 'g');
       else if (s === 'faq') h += acc(FAQ, 'f');
       else if (s === 'wrong') h += '<p class="mute">If something goes wrong, try these first.</p>' + acc(WRONG, 'w');
       else h += quizHTML();
       return h + '<div class="gap"></div>' + (A.helpBanner ? A.helpBanner() : '');
     },
     mount: function (root) {
+      if (A.trainBind) A.trainBind(root);
       U.$$('[data-s]', root).forEach(function (b) { b.onclick = function () { st.hp.sec = b.getAttribute('data-s'); A.refresh(); }; });
       U.$$('.hp-q', root).forEach(function (c) { U.$('.hp-h', c).onclick = function () { var k = c.getAttribute('data-k'); st.hp.open[k] = !st.hp.open[k]; A.refresh(); }; });
       var q = st.hp.quiz;

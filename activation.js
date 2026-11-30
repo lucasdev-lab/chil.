@@ -76,9 +76,12 @@
     load: async function () {
       if (!window.CHIL_CONFIG.REQUIRE_ACTIVATION) { Act.info = { ok: true, type: 'free', end: null }; return; }
       var a = readAct();
-      if (!a.code || !Act.supported()) { Act.info = { ok: false }; return; }
-      var v = await Act.verify(Act.deviceId(), a.code);
-      Act.info = v ? { ok: true, type: v.type, tier: v.tier, end: v.end } : { ok: false };
+      if (a.code && Act.supported()) {
+        var v = await Act.verify(Act.deviceId(), a.code);
+        if (v) { Act.info = { ok: true, type: v.type, tier: v.tier, end: v.end }; return; }
+      }
+      // The free plan: no code, up to 15 messages a day.
+      Act.info = a.free ? { ok: true, type: 'lite', tier: 4, end: null } : { ok: false };
     },
 
     // Plan size: 4 = Lite, up to 15 a day. 0 = old code (no limit), 1 = up to 50 messages a day, 2 = up to 100, 3 = no limit.
@@ -96,6 +99,7 @@
       if (!cfg.REQUIRE_ACTIVATION) return { kind: 'ok', type: 'free' };
       if (!i || !i.ok) return { kind: 'none' };
       if (Act.isBlocked()) return { kind: 'blocked', type: i.type, end: i.end };
+      if (i.type === 'lite') return { kind: 'ok', type: 'lite', end: null };
       if (i.type === 'lifetime') return { kind: 'ok', type: 'lifetime', end: null };
       var a = readAct(), real = U.todayISO(), seen = a.lastSeen || real;
       // A phone clock moved backwards cannot extend a subscription.
@@ -109,6 +113,8 @@
       s.kind = -left <= grace ? 'grace' : 'expired';
       return s;
     },
+
+    useFree: function () { var a = readAct(); a.free = true; writeAct(a); Act.info = { ok: true, type: 'lite', tier: 4, end: null }; },
 
     // Resolves {ok:true} or {ok:false, reason:'invalid'|'ended', end}.
     activate: async function (code) {

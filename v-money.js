@@ -137,7 +137,7 @@
     html: function () {
       var s = S.D.settings, all = S.D.tx;
       if (!all.length) {
-        return (A.subBanner ? A.subBanner() : '') + cashCard() + '<div class="empty"><b>No money records yet</b>Copy your M-Pesa messages, tap the orange <b style="display:inline;color:var(--o-d)">+ Add</b> button and paste them in.<div class="gap"></div><button class="btn" data-act="add">Add messages</button></div>';
+        return (A.updateBanner ? A.updateBanner() : '') + (A.subBanner ? A.subBanner() : '') + cashCard() + '<div class="empty"><b>No money records yet</b>Copy your M-Pesa messages, tap the orange <b style="display:inline;color:var(--o-d)">+ Add</b> button and paste them in.<div class="gap"></div><button class="btn" data-act="add">Add messages</button></div>';
       }
       var list = visible(), sm = A.summarize(list);
       var ms = months();
@@ -153,6 +153,8 @@
         var lb = s.lastBackup ? U.daysBetween(s.lastBackup, U.todayISO()) + ' days ago' : 'never';
         h += '<div class="banner green">Save a backup of your records (last: ' + lb + '). <button data-act="backup">Save now</button><button data-act="snooze" aria-label="Remind me later" style="text-decoration:none;font-size:18px;padding:0 4px">✕</button></div>';
       }
+      h += A.updateBanner ? A.updateBanner() : '';
+      h += A.reportBanner ? A.reportBanner() : '';
       h += A.subBanner ? A.subBanner() : '';
       h += cashCard();
       var un = S.D.tx.filter(A.needsTag).length;
@@ -222,6 +224,9 @@
           if (a === 'untag') { st.onlyUntagged = !st.onlyUntagged; A.refresh(); }
           if (a === 'close') A.V.more.closeShop();
           if (a === 'renew') A.codeSheet();
+          if (a === 'rep') A.reportSheet();
+          if (a === 'upd') A.doUpdate();
+          if (a === 'repx') { S.D.settings.rep.snooze = U.todayISO(); S.commit('settings'); A.refresh(); }
           if (a === 'backup') A.doBackup(function () { A.refresh(); });
           if (a === 'snooze') { S.D.settings.backupSnoozeUntil = U.addDays(U.todayISO(), 7); S.commit('settings'); A.refresh(); }
         };

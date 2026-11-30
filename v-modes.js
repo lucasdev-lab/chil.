@@ -3,37 +3,53 @@
   var C = window.Chil, U = C.U, S = C.Store, A = C.A, st = A.st;
 
   /* ---------- mode and labels ---------- */
-  var MODES = [
+  var TYPES = [
     { id: 'business', name: 'Business', sub: 'A shop or any business. Sales, profit, customers, stock, closing reminders.' },
-    { id: 'chama', name: 'Merry-go-round only', sub: 'A chama. Rounds, who paid, who receives, arrears and payouts. No shop hours.' },
-    { id: 'both', name: 'Both', sub: 'Use your business and a merry-go-round together on the same phone.' }
+    { id: 'chama', name: 'Merry-go-round', sub: 'A chama. Rounds, who paid, who receives, arrears and payouts. No shop hours.' }
   ];
   var LAB = {
-    biz: { business: 'Business', chama: 'Group', both: 'Business' },
-    cust: { business: 'Customers', chama: 'Members', both: 'Customers' },
-    shop: { business: 'My shop', chama: 'My group', both: 'My shop' }
+    biz: { business: 'Business', chama: 'Group' },
+    cust: { business: 'Customers', chama: 'Members' },
+    shop: { business: 'My shop', chama: 'My group' }
   };
-  A.mode = function () { var m = S.D.settings.mode; return m === 'chama' || m === 'both' ? m : 'business'; };
-  A.has = function (k) { var m = A.mode(); return k === 'business' ? m !== 'chama' : m !== 'business'; };
+  A.mode = function () { return S.D.settings.mode === 'chama' ? 'chama' : 'business'; };
+  A.has = function (k) { return k === 'business' ? A.mode() === 'business' : A.mode() === 'chama'; };
   A.L = function (k) { return (LAB[k] || {})[A.mode()] || k; };
   var CH_TAGS = { 'in': ['Contribution', 'Fine', 'Loan repaid', 'Business debt', 'Other'], out: ['Payout', 'Welfare', 'Transport', 'Savings', 'Bank charges', 'Business debt', 'Other'] };
   A.modeTags = function (dir) {
-    var k = dir === 'in' ? 'in' : 'out', base = k === 'in' ? S.IN_TAGS : S.OUT_TAGS, md = A.mode();
-    if (md === 'chama') return CH_TAGS[k];
-    if (md === 'both') return base.concat(CH_TAGS[k].filter(function (t) { return base.indexOf(t) < 0; }));
-    return base;
+    var k = dir === 'in' ? 'in' : 'out';
+    return A.mode() === 'chama' ? CH_TAGS[k] : (k === 'in' ? S.IN_TAGS : S.OUT_TAGS);
   };
+  A.setMode = function (m) { S.setProfileType(m); };
+  function typeName(t) { return t === 'chama' ? 'Merry-go-round' : 'Business'; }
 
-  A.setMode = function (m) { S.D.settings.mode = m; S.commit('settings'); };
-  A.modeSheet = function (after) {
-    var cur = A.mode();
-    A.sheet('<h2>How will you use Chil?</h2><p class="mute">Your records are never deleted when you change this. Only the extra tools and the category lists change.</p><div class="gap"></div>' +
-      MODES.map(function (m) { return '<button class="menu-it" data-m="' + m.id + '"><span class="grow"><b>' + m.name + (m.id === cur ? ' (now)' : '') + '</b><small>' + m.sub + '</small></span><span class="chev">›</span></button>'; }).join(''),
-      function (b) {
-        U.$$('[data-m]', b).forEach(function (x) { x.onclick = function () { A.setMode(x.getAttribute('data-m')); A.closeSheet(); U.toast('Mode changed'); if (after) after(); else { A.shell(); A.go('more'); } }; });
-      });
+  /* ---------- accounts: separate, like two WhatsApp accounts ---------- */
+  A.accountsSheet = function () {
+    var P = S.profiles();
+    A.sheet('<h2>My accounts</h2><p class="mute">Each account is separate, with its own records, settings and reports. All accounts use the same activation code.</p>' +
+      P.list.map(function (p) { var on = p.id === P.active; return '<button class="menu-it" data-sw="' + p.id + '"><span class="grow"><b>' + U.esc(p.name) + (on ? ' (open now)' : '') + '</b><small>' + typeName(p.type) + '</small></span><span class="chev">' + (on ? '✓' : '›') + '</span></button>'; }).join('') +
+      '<div class="gap"></div><button class="btn green block" id="ac-add">+ Add another account</button>', function (b) {
+      U.$$('[data-sw]', b).forEach(function (x) { x.onclick = function () { var id = x.getAttribute('data-sw'); if (id === P.active) { A.closeSheet(); return; } if (S.switchTo(id)) { try { sessionStorage.removeItem('chil.last'); } catch (e) { /* ignore */ } location.reload(); } }; });
+      U.$('#ac-add', b).onclick = addAccountSheet;
+    });
   };
-  function modeName() { return MODES.filter(function (m) { return m.id === A.mode(); })[0].name; }
+  function addAccountSheet() {
+    var type = 'business';
+    function draw(name) {
+      A.sheet('<h2>Add an account</h2><label class="f">Account name</label><input class="in" id="ac-name" maxlength="30" placeholder="e.g. Umoja Chama" value="' + U.esc(name || '') + '"><label class="f">What is it for?</label>' +
+        TYPES.map(function (t) { return '<button class="menu-it" data-t="' + t.id + '"><span class="grow"><b>' + t.name + '</b><small>' + t.sub + '</small></span><span class="chev">' + (type === t.id ? '✓' : '') + '</span></button>'; }).join('') +
+        '<div class="err" id="ac-err"></div><button class="btn green block" id="ac-save">Create and open</button>', function (b) {
+        U.$$('[data-t]', b).forEach(function (x) { x.onclick = function () { var n = U.$('#ac-name', b).value; type = x.getAttribute('data-t'); draw(n); }; });
+        U.$('#ac-save', b).onclick = function () {
+          var n = U.$('#ac-name', b).value.trim();
+          if (!n) { U.$('#ac-err', b).textContent = 'Please type a name for the account.'; return; }
+          var id = S.addProfile(n, type); if (!id) { U.$('#ac-err', b).textContent = 'Could not save. Phone storage may be full.'; return; }
+          S.switchTo(id); try { sessionStorage.removeItem('chil.last'); } catch (e) { /* ignore */ } location.reload();
+        };
+      });
+    }
+    draw('');
+  }
 
   /* ---------- helpers ---------- */
   function digits(s) { return String(s || '').replace(/\D/g, ''); }
@@ -172,7 +188,7 @@
     return C.Xlsx.build([{ name: 'Who paid', cols: cols, rows: rows }, { name: 'Who receives', cols: [10, 14, 26, 14, 14], rows: r2 }]);
   }
   function chamaView() {
-    var g = cfg(), h = '<h1 class="page-title">Group (merry-go-round)</h1>';
+    var g = cfg(), h = '<h1 class="page-title">Group</h1>';
     if (!g) return h + '<div class="empty"><b>Set up your merry-go-round</b>Add the members, how much each pays and how often. Chil tracks who paid and who receives next.</div><button class="btn block" id="cg-setup">Set up now</button>';
     var c = A.chamaCalc();
     if (!c) return h + '<button class="btn block" id="cg-setup">Add members</button>';
@@ -218,7 +234,6 @@
   }
 
   /* ---------- tabs follow the mode ---------- */
-  A.V.group = { html: chamaView, mount: chamaMount };
   A.V.biz = {
     html: function () { return A.mode() === 'chama' ? chamaView() : origBiz.html(); },
     mount: function (root) { if (A.mode() === 'chama') chamaMount(root); else if (origBiz.mount) origBiz.mount(root); }
@@ -227,17 +242,27 @@
 
   /* ---------- Settings card ---------- */
   A.modeCardHTML = function () {
-    return '<div class="card"><h3>App mode</h3><div class="list-item"><div class="grow"><b>' + modeName() + '</b><small>Business, Merry-go-round or both</small></div><button class="btn small ghost" id="s-mode">Change</button></div></div>';
+    var P = S.profiles();
+    return '<div class="card"><h3>My accounts</h3>' + P.list.map(function (p) {
+      var on = p.id === P.active;
+      return '<div class="list-item"><div class="grow"><b>' + U.esc(p.name) + '</b><small>' + typeName(p.type) + (on ? ' · open now' : '') + '</small></div>' +
+        (on ? '' : '<button class="btn small" data-ps="' + p.id + '">Open</button><button class="btn small ghost" data-pd="' + p.id + '" aria-label="Delete ' + U.esc(p.name) + '" style="color:var(--red)">✕</button>') + '</div>';
+    }).join('') + '<button class="btn ghost block" id="s-acc" style="margin-top:8px">+ Add another account</button><p class="hint">Each account is separate, like two WhatsApp accounts. One activation code works for all of them.</p></div>';
   };
   var origMoreHtml = A.V.more.html, origMoreMount = A.V.more.mount;
   A.V.more.html = function () {
     var h = origMoreHtml();
-    h = h.replace('<h3>My shop</h3>', '<h3>' + A.L('shop') + '</h3>');
+    h = h.replace('<h3>My shop</h3>', '<h3>' + (A.mode() === 'chama' ? 'This account' : 'My shop') + '</h3>');
     var i = h.indexOf('<div class="card"><h3>My SIM cards</h3>');
     return i < 0 ? h : h.slice(0, i) + A.modeCardHTML() + h.slice(i);
   };
   A.V.more.mount = function (root) {
     origMoreMount(root);
-    var b = U.$('#s-mode', root); if (b) b.onclick = function () { A.modeSheet(function () { A.shell(); A.refresh(); }); };
+    var b = U.$('#s-acc', root); if (b) b.onclick = function () { addAccountSheet(); };
+    U.$$('[data-ps]', root).forEach(function (x) { x.onclick = function () { if (S.switchTo(x.getAttribute('data-ps'))) { try { sessionStorage.removeItem('chil.last'); } catch (e) { /* ignore */ } location.reload(); } }; });
+    U.$$('[data-pd]', root).forEach(function (x) { x.onclick = function () {
+      var id = x.getAttribute('data-pd'), p = S.profiles().list.filter(function (q) { return q.id === id; })[0];
+      A.confirm('Delete "' + (p ? p.name : 'this account') + '"?', 'All its records are deleted from this phone. This cannot be undone. Make a backup first if you are not sure.', 'Delete', function () { S.deleteProfile(id); A.closeSheet(); A.refresh(); }, true);
+    }; });
   };
 })();

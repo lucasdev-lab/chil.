@@ -64,7 +64,7 @@
   }
   // A green banner that opens a WhatsApp chat with the seller. The number itself is never shown.
   A.helpBanner = function () {
-    var wa = sellerWA('Hello, I need help with Chil ' + (window.CHIL_CONFIG.VERSION || '') + '. My Device ID is ' + Act.shownId() + '.');
+    var wa = sellerWA('Hello, I need help with Chil ' + (C.BUILD || window.CHIL_CONFIG.VERSION || '') + '. My Device ID is ' + Act.shownId() + '.');
     if (!wa) return '';
     return '<a class="helpwa" href="' + wa + '" target="_blank" rel="noopener"><span class="hw-ic">' +
       '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.2-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.8 0-1.3.7-1.9.9-2.2.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.4.6-.3.4c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1.1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.2.1.8-.1 1.4z"/></svg></span>' +
@@ -105,9 +105,10 @@
       '<h2>Activate Chil</h2><p class="mute">Send this Device ID to the seller. You will get an activation code that works only on this phone.</p>' +
       '<div class="gap"></div>' + idBlock() + (wa ? '<a class="btn green block" style="margin-top:8px" href="' + wa + '" target="_blank" rel="noopener">Send on WhatsApp</a>' : '') +
       (cfg.PAY_INSTRUCTIONS ? '<p class="hint" style="white-space:pre-line">' + U.esc(cfg.PAY_INSTRUCTIONS) + '</p>' : '') +
-      codeBox() + (Act.supported() ? '' : '<div class="err">This browser cannot check activation codes. Open the link in Chrome or Safari.</div>') +
+      codeBox() + '<div class="gap"></div><button class="btn ghost block" id="act-free">Use the free plan (up to 15 messages a day)</button><p class="hint center">No payment and no code. You can upgrade any time.</p>' + (Act.supported() ? '' : '<div class="err">This browser cannot check activation codes. Open the link in Chrome or Safari.</div>') +
       '<p class="hint center" style="margin-top:14px">Needs to be done only once per plan. Works offline afterwards.</p></div>', function (root) {
         bindCopy(root);
+        U.$('#act-free', root).onclick = function () { Act.useFree(); A.clearScreen(); done(); };
         bindCode(root, function () { A.clearScreen(); done(); });
       });
   };
@@ -196,12 +197,13 @@
     var s = Act.state(), line, sub = '';
     if (s.type === 'lifetime') line = 'Never expires';
     else if (s.type === 'free') line = 'Preview copy';
+    else if (s.type === 'lite') line = 'Free plan';
     else {
       line = (s.type === 'trial' ? 'Free trial' : 'Subscription') + ' until ' + U.fmtDayYear(s.end);
       sub = s.kind === 'grace' ? 'Ended. Renew today to keep using Chil.' : s.left === 0 ? 'Ends today.' : s.left === 1 ? '1 day left.' : s.left + ' days left.';
     }
     return '<div class="card"><h3>Subscription</h3><div class="list-item"><div class="grow"><b>' + U.esc(line) + '</b>' + (sub ? '<small>' + U.esc(sub) + '</small>' : '') + (Act.tierName() ? '<small>Plan size: ' + U.esc(Act.tierName()) + '</small>' : '') + '</div>' +
-      (s.type === 'free' ? '' : '<button class="btn small ghost" id="s-code">' + (s.type === 'lifetime' ? 'Enter code' : 'Renew') + '</button>') + '</div></div>';
+      (s.type === 'free' ? '' : '<button class="btn small ghost" id="s-code">' + (s.type === 'lifetime' ? 'Enter code' : s.type === 'lite' ? 'Upgrade' : 'Renew') + '</button>') + '</div></div>';
   };
 
   /* ---------- first-time setup ---------- */
@@ -214,7 +216,7 @@
         '<label class="f">Shop name</label><input class="in" id="su-name" maxlength="40" placeholder="e.g. Wanjiru General Shop" value="' + U.esc(vals.name) + '">' +
         (biz ? '<div class="row"><div class="grow"><label class="f">Opening time</label><input class="in" type="time" id="su-open" value="' + vals.open + '"></div><div class="grow"><label class="f">Closing time</label><input class="in" type="time" id="su-close" value="' + vals.close + '"></div></div>' +
         '<label class="f">Days you open</label><div class="chips">' + [1, 2, 3, 4, 5, 6, 0].map(function (d) { return '<button class="chip' + (days.indexOf(d) >= 0 ? ' on' : '') + '" data-d="' + d + '">' + DAYN[d] + '</button>'; }).join('') + '</div>' : '') +
-        '<label class="f">How will you use Chil?</label><div class="chips">' + [['business', 'Business'], ['chama', 'Merry-go-round only'], ['both', 'Both']].map(function (m) { return '<button class="chip' + (A.mode() === m[0] ? ' on' : '') + '" data-mode="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>' +
+        '<label class="f">How will you use Chil?</label><div class="chips">' + [['business', 'Business'], ['chama', 'Merry-go-round']].map(function (m) { return '<button class="chip' + (A.mode() === m[0] ? ' on' : '') + '" data-mode="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>' +
         '<div class="err" id="su-err"></div><div style="flex:1"></div><button class="btn block" id="su-go">Start using Chil</button></div>', function (root) {
           function cur() { var o = U.$('#su-open', root), c = U.$('#su-close', root); return { name: U.$('#su-name', root).value, open: o ? o.value : vals.open, close: c ? c.value : vals.close }; }
           U.$$('[data-mode]', root).forEach(function (b) { b.onclick = function () { var v = cur(); A.setMode(b.getAttribute('data-mode')); draw(v); }; });
@@ -235,7 +237,7 @@
               if (!days.length) { err.textContent = 'Pick at least one day.'; return; }
               s.openAt = v.open; s.closeAt = v.close; s.days = days.slice().sort();
             }
-            s.shopName = v.name.trim(); s.setupDone = true;
+            s.shopName = v.name.trim(); s.setupDone = true; S.setProfileName(s.shopName);
             s.installedAt = s.installedAt || U.todayISO();
             S.commit('settings'); A.clearScreen(); done();
           };
@@ -453,7 +455,7 @@
         if (!s.days.length) { err.textContent = 'Pick at least one day.'; return; }
         s.openAt = o; s.closeAt = c; s.openMsg = U.$('#s-msg', root).value.trim() || "Let's get to work. Make the day fruitful.";
       }
-      s.shopName = name;
+      s.shopName = name; S.setProfileName(name);
       S.commit('settings'); if (showMsg) U.toast('Saved');
       var sh = U.$('.top .shop'); if (sh) sh.textContent = s.shopName;
     }

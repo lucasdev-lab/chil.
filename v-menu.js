@@ -11,12 +11,12 @@
       var nc = Object.keys(names).length;
       return '<h1 class="page-title">More</h1>' +
         item('customers', 'people', A.L('cust'), nc ? nc + (nc === 1 ? ' person' : ' people') + ' ranked by what they spent' : 'Ranked by what they spent') +
-        (A.mode() === 'both' ? item('group', 'people', 'Group (merry-go-round)', 'Rounds, who paid, who receives next') : '') +
         item('debts', 'debt', 'Debtors and creditors', 'Creditors owe you KSh ' + U.money(d.open) + ' · you owe debtors KSh ' + U.money(c.open)) +
         item('bank', 'bank', 'Money in bank', 'Bank balances and cash taken to bank') +
         item('spend', 'spend', 'Expenditure', 'All your money out, by category') +
         item('calc', 'calc', 'Calculator', 'Quick sums') +
         item('search', 'search', 'Search', 'Names, amounts, categories, codes') +
+        item('train', 'help', 'Training', 'A quick lesson for first-time users') +
         item('help', 'help', 'Help and FAQ', 'Guide, answers, quiz') +
         item('more', 'gear', 'Settings', 'Shop, PIN, backup, subscription') +
         '<div class="gap"></div>' + (A.helpBanner ? A.helpBanner() : '');
