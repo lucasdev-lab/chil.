@@ -46,9 +46,10 @@
   /* ---------- records and rules ---------- */
   A.ruleKey = function (r) { return r.dir + '|' + U.key(r.name); };
   A.applyRules = function (list) {
-    var rules = S.D.rules, n = 0;
+    var rules = S.D.rules, n = 0, biz = A.has && A.has('business');
     list.forEach(function (r) {
       if (r.dir === 'own') return;
+      if (biz && r.auto && r.dir === 'out' && r.bucket === 'personal') r.bucket = 'business';   // business account: money sent is Business unless you change it
       var ru = rules[A.ruleKey(r)];
       if (!ru) return;
       var changed = false;
@@ -61,10 +62,13 @@
   // Does the record still need the owner's attention?
   A.needsTag = function (r) {
     if (r.dir === 'own') return false;
+    if (A.has && A.has('business')) return !r.bucket;   // business account: Business is the default, a category is optional
     if (r.dir === 'in') return !r.bucket || !r.tag;
     if (r.tag === 'Savings') return false;
     return !r.bucket || !r.tag;
   };
+  // Rows with no category yet (shown on request in a business account, so only the non-business ones need changing)
+  A.noCategory = function (r) { return r.dir !== 'own' && !r.tag && !(r.dir === 'out' && r.tag === 'Savings'); };
   A.allTags = function (dir) {
     var base = A.modeTags ? A.modeTags(dir) : (dir === 'in' ? S.IN_TAGS : S.OUT_TAGS);
     var seen = {}, out = [];
@@ -334,7 +338,7 @@
       return '<button data-tab="' + t[0] + '" class="' + (on ? 'on' : '') + '">' + A.IC[t[2]] + (t[0] === 'biz' && A.L ? A.L('biz') : t[1]) + '</button>';
     }).join('');
     U.$('#app').innerHTML =
-      '<div class="top"><div class="lockup">' + C.Logo.icon(30) + C.Logo.wordmark(20) + '</div><button class="shop acc-btn" id="acc-sw" aria-label="My accounts">' + U.esc(s.shopName || 'My account') + ' ▾</button>' +
+      '<div class="top"><div class="lockup">' + C.Logo.icon(30) + C.Logo.wordmark(20) + '</div><button class="shop acc-btn" id="acc-sw" aria-label="My accounts">⇄ ' + U.esc(s.shopName || 'My account') + ' ▾</button>' +
       '<button class="icon-btn" data-tab="search" aria-label="Search">' + A.IC.search + '</button><button class="icon-btn" data-tab="more" aria-label="Settings">' + A.IC.gear + '</button></div>' +
       '<div id="main"></div><nav class="nav">' + nav + '</nav>';
     var asw = U.$('#acc-sw'); if (asw) asw.onclick = function () { if (A.accountsSheet) A.accountsSheet(); };

@@ -14,7 +14,7 @@
       if (st.acct) { if (!(r.bank && r.account === st.acct)) return false; }
       else if (st.sim && (r.bank || r.sim !== st.sim)) return false;
       if (st.month !== 'all' && U.monthKey(r.date) !== st.month) return false;
-      if (st.onlyUntagged && !A.needsTag(r)) return false;
+      if (st.onlyUntagged && !(A.has('business') ? A.noCategory(r) : A.needsTag(r))) return false;
       return true;
     });
   }
@@ -157,8 +157,9 @@
       h += A.reportBanner ? A.reportBanner() : '';
       h += A.subBanner ? A.subBanner() : '';
       h += cashCard();
-      var un = S.D.tx.filter(A.needsTag).length;
-      if (un) h += '<div class="banner">' + un + (un === 1 ? ' record needs' : ' records need') + ' a category. <button data-act="untag">' + (st.onlyUntagged ? 'Show all' : 'Show them') + '</button></div>';
+      var un = S.D.tx.filter(A.has('business') ? A.noCategory : A.needsTag).length;
+      if (un && A.has('business')) h += '<div class="banner">' + un + (un === 1 ? ' record is' : ' records are') + ' counted as Business automatically. Tap Show them and change only the ones that are not business. <button data-act="untag">' + (st.onlyUntagged ? 'Show all' : 'Show them') + '</button></div>';
+      else if (un) h += '<div class="banner">' + un + (un === 1 ? ' record needs' : ' records need') + ' a category. <button data-act="untag">' + (st.onlyUntagged ? 'Show all' : 'Show them') + '</button></div>';
       h += '<div class="row" style="margin-bottom:10px"><select class="sel grow" id="m-month"><option value="all">All time</option>' +
         ms.map(function (k) { return '<option value="' + k + '"' + (k === st.month ? ' selected' : '') + '>' + U.monthLabel(k) + '</option>'; }).join('') + '</select></div>';
       var cur = st.acct ? 'bank:' + st.acct : st.sim ? 'sim:' + st.sim : '';
@@ -367,7 +368,7 @@
           };
         });
       }
-      draw('');
+      draw(text0 || '');
     }
   };
 })();

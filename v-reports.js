@@ -107,6 +107,8 @@
       }
     }
 
+    if (A.has('savings') && A.savingsReport) A.savingsReport(doc, m2);
+
     // every record
     doc.h2('12. All records (' + tx.length + ')');
     var rows = tx.slice(0, 600).map(function (r) {

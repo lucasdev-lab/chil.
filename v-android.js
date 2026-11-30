@@ -122,4 +122,31 @@
   /* ----- when to read ----- */
   setTimeout(function () { if (U.$('#app') && !U.$('#app').classList.contains('hide')) A.smsSync(); }, 2500);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(function () { if (U.$('#app') && !U.$('#app').classList.contains('hide') && !U.$('#screen-host .screen')) A.smsSync(); }, 800); });
+
+  /* ----- no-permission ways in: Share to Chil, and copied messages ----- */
+  function looksLikeMsg(t) { return /confirmed|m-pesa|mpesa|received|sent to|paid to/i.test(t || '') && /ksh/i.test(t || ''); }
+  function hash(t) { var h = 0; for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return String(h); }
+  function ready() { return !!(A.st && S.D && S.D.settings && S.D.settings.setupDone !== undefined && U.$('#sheet') && !U.$('#screen-host .screen')); }
+  function takeShared() {
+    var t = ''; try { t = App.takeShared ? App.takeShared() : ''; } catch (e) { t = ''; }
+    if (!t) return false;
+    if (!U.$('#sheet') || U.$('#screen-host .screen')) { try { sessionStorage.setItem('chil.shared', t); } catch (e) { /* ignore */ } return true; }
+    A.V.add.reopen(t, ''); return true;
+  }
+  window.chilShared = function () { takeShared(); };
+  var lastClip = '';
+  function checkClip() {
+    if (!ready() || U.$('#sheet.open')) return;
+    var t = ''; try { t = App.clip ? App.clip() : ''; } catch (e) { t = ''; }
+    if (!t || !looksLikeMsg(t)) return;
+    var h = hash(t), seen = ''; try { seen = localStorage.getItem('chil.clip') || ''; } catch (e) { /* ignore */ }
+    if (h === seen || h === lastClip) return;
+    lastClip = h;
+    A.sheet('<h2>Add the messages you copied?</h2><p class="mute">Chil found M-Pesa messages on your clipboard.</p><button class="btn green block" id="cl-yes">Read them now</button><div class="gap"></div><button class="btn ghost block" id="cl-no">Not now</button>', function (b) {
+      U.$('#cl-no', b).onclick = function () { try { localStorage.setItem('chil.clip', h); } catch (e) { /* ignore */ } A.closeSheet(); };
+      U.$('#cl-yes', b).onclick = function () { try { localStorage.setItem('chil.clip', h); } catch (e) { /* ignore */ } A.V.add.reopen(t, ''); };
+    });
+  }
+  setTimeout(function () { var s0 = ''; try { s0 = sessionStorage.getItem('chil.shared') || ''; sessionStorage.removeItem('chil.shared'); } catch (e) { /* ignore */ } if (s0) A.V.add.reopen(s0, ''); else if (!takeShared()) checkClip(); }, 2500);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(function () { if (!takeShared()) checkClip(); }, 800); });
 })();

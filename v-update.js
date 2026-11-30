@@ -1,7 +1,7 @@
 /* Chil: new version notice. Checks the published config.js now and then (needs internet) and tells the user when a newer version exists. */
 (function () {
-  var C = window.Chil, U = C.U, A = C.A, CFG = window.CHIL_CONFIG;
-  C.BUILD = '1.0.12';   // the version of the code that is running right now
+  var C = window.Chil, U = C.U, S = C.Store, A = C.A, CFG = window.CHIL_CONFIG;
+  C.BUILD = '1.0.13';   // the version of the code that is running right now
   var KEY = 'chil.vchk', GAP = 6 * 3600 * 1000;
 
   function cmp(a, b) {
@@ -63,6 +63,9 @@
     origMount(root);
     var b = U.$('#s-upd', root); if (b) b.onclick = function () { if (A.st.newVer) A.doUpdate(); else A.checkUpdate(true).then(function () { if (A.st.tab === 'more') A.refresh(); }); };
   };
+  setTimeout(function () {
+    try { if (!localStorage.getItem('chil.hint13') && S.D.settings.setupDone) { localStorage.setItem('chil.hint13', '1'); U.toast('Tip: tap the orange name at the top to switch or add accounts', 6000); } } catch (e) { /* ignore */ }
+  }, 3500);
   setTimeout(function () { A.checkUpdate(false); }, 5000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(function () { A.checkUpdate(false); }, 1500); });
 })();

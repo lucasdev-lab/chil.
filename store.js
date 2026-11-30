@@ -15,7 +15,7 @@
     recipients: [], selRecipient: null,
     reportOpts: { split: true, cat: true, work: true, debts: true },
     setupDone: false, lastBackup: null, customTags: [],
-    closedDate: null, greetedDate: null, lastImportAt: null, installedAt: null, backupSnoozeUntil: null, v2: false, v3: false, hidden: [], mode: 'business', members: [], pledges: [], chama: null
+    closedDate: null, greetedDate: null, lastImportAt: null, installedAt: null, backupSnoozeUntil: null, v2: false, v3: false, hidden: [], mode: 'business', members: [], pledges: [], chama: null, savings: null
   };
   var D = { settings: null, tx: [], rules: {}, biz: { capital: null, rows: [], stockSnaps: [], equip: [], mpesaBal: null }, debts: [], cash: { days: {}, used: [], banked: [], bankBal: {}, v4: true } };
   var warned = false;
@@ -168,7 +168,7 @@
     addProfile: function (name, type) {
       var r = readReg(), n = 2; while (r.list.some(function (x) { return x.id === 'p' + n; })) n++;
       var id = 'p' + n, ns = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
-      ns.mode = type; ns.shopName = name; ns.setupDone = type === 'chama'; if (type === 'chama') { ns.installedAt = new Date().toISOString(); }
+      ns.mode = type; ns.shopName = name; ns.setupDone = type !== 'business'; if (type !== 'business') { ns.installedAt = new Date().toISOString(); }
       try { localStorage.setItem(keyOf('settings', id), JSON.stringify(ns)); } catch (e) { return null; }
       r.list.push({ id: id, name: name, type: type }); writeReg(r); return id;
     },

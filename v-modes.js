@@ -5,23 +5,27 @@
   /* ---------- mode and labels ---------- */
   var TYPES = [
     { id: 'business', name: 'Business', sub: 'A shop or any business. Sales, profit, customers, stock, closing reminders.' },
-    { id: 'chama', name: 'Merry-go-round', sub: 'A chama. Rounds, who paid, who receives, arrears and payouts. No shop hours.' }
+    { id: 'chama', name: 'Merry-go-round', sub: 'A chama. Rounds, who paid, who receives, arrears and payouts. No shop hours.' },
+    { id: 'savings', name: 'Savings group', sub: 'Friends saving together, each an unequal amount. Everyone\'s share in %, ranked from top to least.' }
   ];
   var LAB = {
-    biz: { business: 'Business', chama: 'Group' },
-    cust: { business: 'Customers', chama: 'Members' },
-    shop: { business: 'My shop', chama: 'My group' }
+    biz: { business: 'Business', chama: 'Group', savings: 'Savings' },
+    cust: { business: 'Customers', chama: 'Members', savings: 'Members' },
+    shop: { business: 'My shop', chama: 'My group', savings: 'My group' }
   };
-  A.mode = function () { return S.D.settings.mode === 'chama' ? 'chama' : 'business'; };
-  A.has = function (k) { return k === 'business' ? A.mode() === 'business' : A.mode() === 'chama'; };
+  A.mode = function () { var m = S.D.settings.mode; return m === 'chama' || m === 'savings' ? m : 'business'; };
+  A.has = function (k) { return A.mode() === k; };
   A.L = function (k) { return (LAB[k] || {})[A.mode()] || k; };
   var CH_TAGS = { 'in': ['Contribution', 'Fine', 'Loan repaid', 'Business debt', 'Other'], out: ['Payout', 'Welfare', 'Transport', 'Savings', 'Bank charges', 'Business debt', 'Other'] };
+  var SV_TAGS = { 'in': ['Savings', 'Fine', 'Other'], out: ['Withdrawal', 'Loan to member', 'Bank charges', 'Other'] };
   A.modeTags = function (dir) {
     var k = dir === 'in' ? 'in' : 'out';
-    return A.mode() === 'chama' ? CH_TAGS[k] : (k === 'in' ? S.IN_TAGS : S.OUT_TAGS);
+    if (A.mode() === 'chama') return CH_TAGS[k];
+    if (A.mode() === 'savings') return SV_TAGS[k];
+    return k === 'in' ? S.IN_TAGS : S.OUT_TAGS;
   };
   A.setMode = function (m) { S.setProfileType(m); };
-  function typeName(t) { return t === 'chama' ? 'Merry-go-round' : 'Business'; }
+  function typeName(t) { return t === 'chama' ? 'Merry-go-round' : t === 'savings' ? 'Savings group' : 'Business'; }
 
   /* ---------- accounts: separate, like two WhatsApp accounts ---------- */
   A.accountsSheet = function () {
@@ -233,10 +237,105 @@
     U.$('#cg-xls', root).onclick = function () { U.download('Chil-merry-go-round-' + U.todayISO() + '.xlsx', chamaXLSX(c), C.Xlsx.MIME); };
   }
 
+
+  /* ---------- savings group: unequal amounts, share in %, ranked ---------- */
+  function sv() { return S.D.settings.savings; }
+  A.savingsCalc = function () {
+    var g = sv(); if (!g || !g.members.length) return null;
+    var all = incoming(g.start), tot = 0;
+    var rows = g.members.map(function (m) {
+      var man = g.pays.filter(function (p) { return p.mid === m.id; });
+      var auto = all.filter(function (r) { return matches(m, r.name); });
+      var t = U.round2(U.sum(man, function (p) { return p.amount; }) + U.sum(auto, function (r) { return r.amount; }));
+      tot += t; return { m: m, man: man, auto: auto, total: t };
+    });
+    tot = U.round2(tot);
+    rows.forEach(function (r) { r.pct = tot > 0 ? Math.round(r.total / tot * 1000) / 10 : 0; });
+    var ranked = rows.slice().sort(function (a, b) { return b.total - a.total || (a.m.name < b.m.name ? -1 : 1); });
+    ranked.forEach(function (r, i) { r.rank = i + 1; });
+    return { g: g, rows: rows, ranked: ranked, total: tot };
+  };
+  function svSetup() {
+    var g = sv() || { name: '', start: U.todayISO(), members: [], pays: [] };
+    var members = g.members.map(function (m) { return { id: m.id, name: m.name, phone: m.phone || '' }; });
+    function draw(keep) {
+      var cur = keep || { name: g.name, start: g.start };
+      A.sheet('<h2>' + (sv() ? 'Group settings' : 'Set up your savings group') + '</h2><label class="f">Group name</label><input class="in" id="sv-name" maxlength="40" value="' + U.esc(cur.name) + '" placeholder="e.g. Friends Savings">' +
+        '<label class="f">Count money received from this date</label><input class="in" type="date" id="sv-start" value="' + cur.start + '"><p class="hint">M-Pesa money received from a member after this date is counted for them automatically.</p>' +
+        '<label class="f">Members</label>' + (members.map(function (m, i) { return '<div class="list-item"><span class="rank">' + (i + 1) + '</span><div class="grow"><b>' + U.esc(m.name) + '</b><small>' + U.esc(m.phone) + '</small></div><button class="btn small ghost" data-rm="' + i + '">✕</button></div>'; }).join('') || '<p class="hint">No members yet.</p>') +
+        '<div class="row" style="margin-top:8px"><input class="in grow" id="sv-mn" maxlength="50" placeholder="Member name"><input class="in" id="sv-mp" type="tel" maxlength="20" placeholder="Phone" style="width:42%"></div><button class="btn ghost block" id="sv-add" style="margin-top:8px">+ Add member</button>' +
+        '<div class="err" id="sv-err"></div><button class="btn green block" id="sv-save">Save</button>', function (b) {
+        function snap() { return { name: U.$('#sv-name', b).value, start: U.$('#sv-start', b).value }; }
+        U.$$('[data-rm]', b).forEach(function (x) { x.onclick = function () { var s = snap(); members.splice(+x.getAttribute('data-rm'), 1); draw(s); }; });
+        U.$('#sv-add', b).onclick = function () {
+          var s = snap(), nm = U.$('#sv-mn', b).value.trim(), ph = U.$('#sv-mp', b).value.trim();
+          if (!nm) { U.$('#sv-err', b).textContent = 'Type the member name first.'; return; }
+          members.push({ id: U.uid(), name: nm, phone: ph }); draw(s);
+        };
+        U.$('#sv-save', b).onclick = function () {
+          var s = snap(), err = U.$('#sv-err', b);
+          if (!s.name.trim()) { err.textContent = 'Please type the group name.'; return; }
+          if (!s.start) { err.textContent = 'Please pick a date.'; return; }
+          if (members.length < 2) { err.textContent = 'Add at least 2 members.'; return; }
+          var old = sv(), keep = old ? old.pays.filter(function (p) { return members.some(function (m) { return m.id === p.mid; }); }) : [];
+          S.D.settings.savings = { name: s.name.trim(), start: s.start, members: members, pays: keep };
+          S.commit('settings'); A.closeSheet(); U.toast('Saved'); A.refresh();
+        };
+      });
+    }
+    draw();
+  }
+  function svMemberSheet(mid) {
+    var c = A.savingsCalc(), r = c.rows.filter(function (x) { return x.m.id === mid; })[0]; if (!r) return;
+    A.sheet('<h2>' + U.esc(r.m.name) + '</h2><p class="mute">Saved ' + U.money2(r.total) + ' · ' + r.pct + '% of the group · rank ' + c.ranked.filter(function (x) { return x.m.id === mid; })[0].rank + ' of ' + c.rows.length + '</p>' +
+      r.auto.map(function (x) { return '<div class="list-item"><div class="grow"><span>' + U.fmtDayYear(x.date) + '</span><small>From M-Pesa</small></div><b class="num pos">' + U.money2(x.amount) + '</b></div>'; }).join('') +
+      r.man.map(function (x) { return '<div class="list-item"><div class="grow"><span>' + U.fmtDayYear(x.date) + '</span><small>Written by you</small></div><b class="num pos">' + U.money2(x.amount) + '</b><button class="btn small ghost" data-del="' + x.id + '">Delete</button></div>'; }).join('') +
+      '<label class="f">Add savings (cash or other)</label><input class="in" id="sm-amt" inputmode="decimal" placeholder="Amount (KSh)"><label class="f">Date</label><input class="in" type="date" id="sm-date" value="' + U.todayISO() + '"><div class="err" id="sm-err"></div><button class="btn green block" id="sm-save">Save</button>', function (b) {
+      U.$('#sm-save', b).onclick = function () {
+        var a = C.Calc.evalExpr(U.$('#sm-amt', b).value);
+        if (a == null || a <= 0) { U.$('#sm-err', b).textContent = 'Please type an amount above 0.'; return; }
+        c.g.pays.push({ id: U.uid(), mid: mid, amount: U.round2(a), date: U.$('#sm-date', b).value || U.todayISO() }); S.commit('settings'); A.closeSheet(); U.toast('Saved'); A.refresh();
+      };
+      U.$$('[data-del]', b).forEach(function (x) { x.onclick = function () { c.g.pays = c.g.pays.filter(function (y) { return y.id !== x.getAttribute('data-del'); }); S.commit('settings'); A.closeSheet(); A.refresh(); }; });
+    });
+  }
+  function svView() {
+    var g = sv(), h = '<h1 class="page-title">Savings</h1>';
+    if (!g) return h + '<div class="empty"><b>Set up your savings group</b>Add the members. Everyone saves a different amount. Chil shows each person\'s share in % and who is on top.</div><button class="btn block" id="sv-setup">Set up now</button>';
+    var c = A.savingsCalc(); if (!c) return h + '<button class="btn block" id="sv-setup">Add members</button>';
+    h += '<div class="card"><h3>' + U.esc(g.name) + '</h3><div class="list-item"><div class="grow"><small>Group total saved</small><b class="num pos" style="font-size:22px">' + U.money(c.total) + '</b></div><button class="btn small ghost" id="sv-setup">Edit</button></div>' +
+      (c.total > 0 ? '<p class="hint" style="margin:6px 0">Top saver: <b>' + U.esc(c.ranked[0].m.name) + '</b> with ' + c.ranked[0].pct + '%</p>' : '') + '</div>';
+    h += '<div class="card"><h3>Who saved most</h3>' + c.ranked.map(function (r) {
+      return '<button class="menu-it" data-sv="' + r.m.id + '" style="display:block;width:100%;text-align:left"><div class="row" style="align-items:center"><span class="rank">' + r.rank + '</span><div class="grow"><b>' + U.esc(r.m.name) + '</b><div style="height:6px;border-radius:3px;background:rgba(127,127,127,.18);margin-top:5px"><div style="height:6px;border-radius:3px;background:var(--o);width:' + Math.min(100, r.pct) + '%"></div></div></div><div style="text-align:right;min-width:92px"><b class="num">' + U.money(r.total) + '</b><small style="display:block">' + r.pct + '%</small></div></div></button>';
+    }).join('') + '<p class="hint">Tap a name to see their savings or add cash they gave. M-Pesa money from a member is counted automatically.</p></div>';
+    h += '<div class="row"><button class="btn grow" id="sv-rep">Print report</button><button class="btn ghost grow" id="sv-xls">Excel</button></div>';
+    return h;
+  }
+  function svReportHTML(c) {
+    return title('Savings group: ' + c.g.name) + '<p class="sub">Group total ' + U.money2(c.total) + '</p><table><tr><th>#</th><th>Member</th><th class="n">Saved</th><th class="n">Share</th></tr>' +
+      c.ranked.map(function (r) { return trow([r.rank, U.esc(r.m.name), U.money2(r.total), r.pct + '%'], ['', '', 'n', 'n']); }).join('') + trow(['', '<b>Total</b>', '<b>' + U.money2(c.total) + '</b>', '100%'], ['', '', 'n', 'n']) + '</table>';
+  }
+  function svXLSX(c) {
+    var rows = [['Rank', 'Member', 'Saved', 'Share %']]; c.ranked.forEach(function (r) { rows.push([r.rank, r.m.name, { m: r.total }, r.pct]); }); rows.push(['', 'Total', { m: c.total }, 100]);
+    return C.Xlsx.build([{ name: 'Savings', cols: [8, 28, 16, 12], rows: rows }]);
+  }
+  function svMount(root) {
+    var su = U.$('#sv-setup', root); if (su) su.onclick = svSetup;
+    var c = A.savingsCalc(); if (!c) return;
+    U.$$('[data-sv]', root).forEach(function (el) { el.onclick = function () { svMemberSheet(el.getAttribute('data-sv')); }; });
+    U.$('#sv-rep', root).onclick = function () { C.Export.print(svReportHTML(c), 'Chil savings group report'); };
+    U.$('#sv-xls', root).onclick = function () { U.download('Chil-savings-' + U.todayISO() + '.xlsx', svXLSX(c), C.Xlsx.MIME); };
+  }
+  A.savingsReport = function (doc, m2) {
+    var c = A.savingsCalc(); if (!c) return;
+    doc.h2('11. Savings group: ' + c.g.name);
+    doc.table([{ h: '#', w: 0.1, a: 'l' }, { h: 'Member', w: 0.4, a: 'l' }, { h: 'Saved', w: 0.3, a: 'r' }, { h: 'Share', w: 0.2, a: 'r' }], c.ranked.map(function (r) { return [String(r.rank), r.m.name, m2(r.total), r.pct + '%']; }), ['', 'Total', m2(c.total), '100%']);
+  };
+
   /* ---------- tabs follow the mode ---------- */
   A.V.biz = {
-    html: function () { return A.mode() === 'chama' ? chamaView() : origBiz.html(); },
-    mount: function (root) { if (A.mode() === 'chama') chamaMount(root); else if (origBiz.mount) origBiz.mount(root); }
+    html: function () { var m = A.mode(); return m === 'chama' ? chamaView() : m === 'savings' ? svView() : origBiz.html(); },
+    mount: function (root) { var m = A.mode(); if (m === 'chama') chamaMount(root); else if (m === 'savings') svMount(root); else if (origBiz.mount) origBiz.mount(root); }
   };
   Object.keys(origBiz).forEach(function (k) { if (!A.V.biz[k]) A.V.biz[k] = origBiz[k]; });
 
@@ -252,7 +351,7 @@
   var origMoreHtml = A.V.more.html, origMoreMount = A.V.more.mount;
   A.V.more.html = function () {
     var h = origMoreHtml();
-    h = h.replace('<h3>My shop</h3>', '<h3>' + (A.mode() === 'chama' ? 'This account' : 'My shop') + '</h3>');
+    h = h.replace('<h3>My shop</h3>', '<h3>' + (A.mode() !== 'business' ? 'This account' : 'My shop') + '</h3>');
     var i = h.indexOf('<div class="card"><h3>My SIM cards</h3>');
     return i < 0 ? h : h.slice(0, i) + A.modeCardHTML() + h.slice(i);
   };
