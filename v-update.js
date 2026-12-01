@@ -1,7 +1,11 @@
 /* Chil: new version notice. Checks the published config.js now and then (needs internet) and tells the user when a newer version exists. */
 (function () {
   var C = window.Chil, U = C.U, S = C.Store, A = C.A, CFG = window.CHIL_CONFIG;
-  C.BUILD = '1.0.13';   // the version of the code that is running right now
+  C.BUILD = '1.0.15';   // the version of the code that is running right now
+  // old-style Android app: the website files are inside the APK. New-style: the app opens the website, so it updates like the website.
+  var siteHost = ''; try { siteHost = new URL(CFG.SITE_URL || 'http://x').hostname; } catch (e) { siteHost = ''; }
+  C.REMOTE = !!window.ChilApp && location.hostname === siteHost;   // the Android app opened from the website
+  var BUNDLED = !!window.ChilApp && !C.REMOTE;
   var KEY = 'chil.vchk', GAP = 6 * 3600 * 1000;
 
   function cmp(a, b) {
@@ -11,8 +15,8 @@
   }
   C.cmpVersion = cmp;
   function url() {
-    var base = window.ChilApp ? (CFG.SITE_URL || '') : '';
-    if (window.ChilApp && !base) return '';
+    var base = BUNDLED ? (CFG.SITE_URL || '') : '';
+    if (BUNDLED && !base) return '';
     var sc = document.querySelector('script[src*="config.js"]'), rel = sc ? sc.getAttribute('src').split('?')[0] : 'js/config.js';
     return base + rel + '?x=' + Date.now();
   }
@@ -34,14 +38,18 @@
     var n = String(CFG.SELLER_WHATSAPP || '').replace(/\D/g, '');
     return n ? 'https://wa.me/' + n + '?text=' + encodeURIComponent('Hello, I need the new Chil version ' + (A.st.newVer || '') + '. My Device ID is ' + (C.Act && C.Act.shownId ? C.Act.shownId() : '') + '.') : '';
   }
+  function apkSheet() {
+    var link = CFG.APK_URL || '';
+    if (link) { var a = document.createElement('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); return; }
+    var wa = sellerLink();
+    A.sheet('<h2>New Android app</h2><p class="mute">Get the new Chil.apk from your seller. Tap it and tap Install. Your records stay on your phone.</p>' + (wa ? '<a class="btn green block" href="' + U.esc(wa) + '" target="_blank" rel="noopener">Message the seller on WhatsApp</a><div class="gap"></div>' : '') + '<button class="btn ghost block" data-close="1">Close</button>');
+  }
+  A.getApk = apkSheet;
+  A.nativeOld = function () {
+    try { return !!(window.ChilApp && window.ChilApp.version && CFG.APK_VERSION && cmp(CFG.APK_VERSION, window.ChilApp.version()) > 0); } catch (e) { return false; }
+  };
   A.doUpdate = function () {
-    if (window.ChilApp) {
-      var link = CFG.APK_URL || '';
-      if (link) { var a = document.createElement('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); return; }
-      var wa = sellerLink();
-      A.sheet('<h2>New version ' + U.esc(A.st.newVer || '') + '</h2><p class="mute">Get the new Chil.apk from your seller. Tap it and tap Install. Your records stay on your phone.</p>' + (wa ? '<a class="btn green block" href="' + wa + '" target="_blank" rel="noopener">Ask my seller on WhatsApp</a><div class="gap"></div>' : '') + '<button class="btn ghost block" id="uv-ok">OK</button>', function (b) { U.$('#uv-ok', b).onclick = A.closeSheet; });
-      return;
-    }
+    if (BUNDLED) { apkSheet(); return; }
     U.toast('Updating...', 2500);
     var done = function () { location.reload(); };
     var p = Promise.resolve();
@@ -49,8 +57,10 @@
     p.then(function () { return window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : null; }).then(done, done);
   };
   A.updateBanner = function () {
-    if (!A.st.newVer) return '';
-    return '<div class="banner green">New version ' + U.esc(A.st.newVer) + ' is ready. <button data-act="upd">' + (window.ChilApp ? 'Get it' : 'Update now') + '</button></div>';
+    var h = '';
+    if (A.nativeOld()) h += '<div class="banner green">A new Android app is ready. <button data-act="apk">Get it</button></div>';
+    if (A.st.newVer) h += '<div class="banner green">New version ' + U.esc(A.st.newVer) + ' is ready. <button data-act="upd">' + (BUNDLED ? 'Get it' : 'Update now') + '</button></div>';
+    return h;
   };
 
   var origHtml = A.V.more.html, origMount = A.V.more.mount;

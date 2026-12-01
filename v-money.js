@@ -227,6 +227,7 @@
           if (a === 'renew') A.codeSheet();
           if (a === 'rep') A.reportSheet();
           if (a === 'upd') A.doUpdate();
+          if (a === 'apk') A.getApk();
           if (a === 'repx') { S.D.settings.rep.snooze = U.todayISO(); S.commit('settings'); A.refresh(); }
           if (a === 'backup') A.doBackup(function () { A.refresh(); });
           if (a === 'snooze') { S.D.settings.backupSnoozeUntil = U.addDays(U.todayISO(), 7); S.commit('settings'); A.refresh(); }

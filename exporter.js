@@ -30,7 +30,7 @@
       rows.push([]); rows.push([{ b: 'TOTAL' }, '', '', '', { bm: U.round2(ti) }, { bm: U.round2(to) }]);
       return X.build([{ name: title || 'Money', cols: [14, 10, 10, 30, 14, 14, 10, 13, 18, 12, 14, 14], rows: rows }]);
     },
-    // Two separate sheets: people who owe me (Creditors) and people I owe (Debtors).
+    // Two separate sheets: people who owe me (Debtors) and people I owe (Creditors).
     debtsXLSX: function (list, statusFn) {
       var X = C.Xlsx;
       function sheet(kind, name) {
@@ -43,13 +43,13 @@
         rows.push([]); rows.push([{ b: 'TOTAL' }, '', '', '', { bm: U.round2(ta) }, { bm: U.round2(tp) }, { bm: U.round2(tb) }]);
         return { name: name, cols: [14, 28, 16, 30, 14, 14, 14, 14, 14], rows: rows };
       }
-      return X.build([sheet('owed', 'Creditors (owe me)'), sheet('owe', 'Debtors (I owe)')]);
+      return X.build([sheet('owed', 'Debtors (owe me)'), sheet('owe', 'Creditors (I owe)')]);
     },
     debtsCSV: function (list, statusFn) {
       var rows = [['Type', 'Date given', 'Name', 'Phone', 'Description', 'Amount', 'Paid', 'Balance', 'Due date', 'Status']];
       list.forEach(function (d) {
         var paid = U.sum(d.payments || [], function (p) { return p.amount; });
-        rows.push([d.kind === 'owed' ? 'Creditor (owes me)' : 'Debtor (I owe)', d.date, d.name, d.phone || '', d.desc || '', d.amount.toFixed(2), paid.toFixed(2),
+        rows.push([d.kind === 'owed' ? 'Debtor (owes me)' : 'Creditor (I owe)', d.date, d.name, d.phone || '', d.desc || '', d.amount.toFixed(2), paid.toFixed(2),
           U.round2(d.amount - paid).toFixed(2), d.due || '', statusFn(d).label]);
       });
       return csv(rows);

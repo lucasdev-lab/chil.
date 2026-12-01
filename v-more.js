@@ -335,8 +335,8 @@
       var a = A.debtTotals('owed'), b = A.debtTotals('owe');
       if (a.count || b.count) {
         L.push(''); L.push('*Debtors and creditors*');
-        L.push('Creditors (owe me): KSh ' + U.money(a.open) + (a.over ? ' (overdue ' + U.money(a.over) + ')' : ''));
-        L.push('Debtors (I owe): KSh ' + U.money(b.open) + (b.over ? ' (overdue ' + U.money(b.over) + ')' : ''));
+        L.push('Debtors (owe me): KSh ' + U.money(a.open) + (a.over ? ' (overdue ' + U.money(a.over) + ')' : ''));
+        L.push('Creditors (I owe): KSh ' + U.money(b.open) + (b.over ? ' (overdue ' + U.money(b.over) + ')' : ''));
       }
     }
     L.push(''); L.push('Sent from Chil. Your money, sorted.');
@@ -435,7 +435,7 @@
     var nr = Object.keys(S.D.rules).length;
     h += '<div class="card"><h3>Tag rules</h3><div class="list-item"><div class="grow"><b>' + nr + ' saved</b><small>People you always tag the same way</small></div><button class="btn small ghost" id="s-rules"' + (nr ? '' : ' disabled') + '>Manage</button></div></div>';
     h += '<div class="card"><h3>Backup</h3><p class="hint" style="margin:0 0 10px">All your data stays on this phone. Save a backup file now and then, especially before clearing browser data or changing phones.' + (s.lastBackup ? ' Last backup: ' + U.fmtDayYear(s.lastBackup) + '.' : ' You have not made a backup yet.') + '</p>' +
-      '<div class="row"><button class="btn grow" id="s-bk">Save backup</button><button class="btn ghost grow" id="s-rs">Restore</button></div><input type="file" id="s-file" accept=".json,application/json" class="hide"></div>';
+      '<div class="row"><button class="btn grow" id="s-bk">Save backup</button><button class="btn ghost grow" id="s-rs">Restore</button></div><input type="file" id="s-file" accept=".json,application/json" class="hide">' + (S.undoInfo() ? '<button class="btn ghost block" id="s-undo" style="margin-top:8px">Undo last restore (' + S.undoInfo().tx + ' records before it)</button>' : '') + '</div>';
     h += A.subCardHTML();
     h += A.helpBanner();
     h += '<div class="card"><h3>About</h3><div class="list-item"><span>Privacy policy</span><button class="btn small ghost" id="s-priv">Read</button></div><div class="list-item"><span>Version</span><b>' + window.CHIL_CONFIG.VERSION + '</b></div><div class="list-item"><span>Device ID</span><b class="num">' + Act.shownId() + '</b></div>' +
@@ -516,12 +516,28 @@
       rd.onload = function () {
         var obj; try { obj = JSON.parse(rd.result); } catch (e) { U.toast('That file could not be read.'); return; }
         if (!obj || obj.app !== 'chil' || !Array.isArray(obj.tx) || !Array.isArray(obj.debts)) { U.toast('This file is not a Chil backup.'); return; }
-        A.confirm('Restore this backup?', 'It has ' + obj.tx.length + ' money records and ' + obj.debts.length + ' debt entries. Everything now on this phone will be replaced.', 'Restore', function () {
-          var res = S.importAll(obj);
-          if (res.ok) { U.toast('Restored'); A.go('money'); } else U.toast(res.message);
-        }, true);
+        var src = obj.source === 'app' ? 'the Android app' : obj.source === 'web' ? 'the website' : 'another copy of Chil';
+        A.sheet('<h2>Restore this backup</h2><p class="mute">From ' + src + (obj.account ? ' (' + U.esc(obj.account) + ')' : '') + ', saved ' + (obj.exportedAt ? U.fmtDayYear(obj.exportedAt.slice(0, 10)) : 'on an unknown date') + '.</p>' +
+          '<div class="list-item"><span>In the file</span><b>' + obj.tx.length + ' money records · ' + obj.debts.length + ' debt entries</b></div>' +
+          '<div class="list-item"><span>Here now</span><b>' + S.D.tx.length + ' money records · ' + S.D.debts.length + ' debt entries</b></div><div class="gap"></div>' +
+          '<button class="btn green block" id="rs-merge">Add to what is here (safe)</button><p class="hint">Keeps everything here and adds the records from the file. Nothing is counted twice, so you can do this more than once.</p>' +
+          '<button class="btn ghost block" id="rs-replace" style="color:var(--red)">Replace everything here</button><p class="hint">Deletes what is here and uses only the file. You can undo this once from Settings.</p>', function (bx) {
+          U.$('#rs-merge', bx).onclick = function () {
+            S.saveUndo(); var res = S.mergeAll(obj); A.closeSheet();
+            if (res.ok) { U.toast('Added ' + res.added.tx + ' money records and ' + res.added.debts + ' debt entries', 3500); A.go('money'); } else U.toast(res.message);
+          };
+          U.$('#rs-replace', bx).onclick = function () {
+            A.confirm('Replace everything here?', 'This phone will only have what is in the file. You can undo it once from Settings.', 'Replace', function () {
+              S.saveUndo(); var res = S.importAll(obj);
+              if (res.ok) { U.toast('Restored'); A.go('money'); } else U.toast(res.message);
+            }, true);
+          };
+        });
       };
       rd.readAsText(f); fi.value = '';
+    };
+    var ud = U.$('#s-undo', root); if (ud) ud.onclick = function () {
+      A.confirm('Undo the last restore?', 'Chil goes back to the records you had before the restore.', 'Undo', function () { var r = S.undoRestore(); if (r.ok) { U.toast('Back to how it was'); A.go('money'); } else U.toast(r.message); });
     };
     U.$('#s-wipe', root).onclick = function () {
       A.confirm('Erase everything?', 'All records, debts, business rows and settings on this phone will be deleted. Save a backup first if you want to keep them. Your activation stays.', 'Erase all', function () {
@@ -552,7 +568,7 @@
   A.doBackup = function (after) {
     var s = S.D.settings;
     var json = JSON.stringify(S.exportAll(), null, 1);
-    Ex.shareFile('Chil-backup-' + U.todayISO() + '.json', json, 'application/json').then(function (r) {
+    Ex.shareFile('Chil-backup-' + (window.ChilApp ? 'app' : 'web') + '-' + U.todayISO() + '.json', json, 'application/json').then(function (r) {
       if (r === 'cancelled') return;
       s.lastBackup = U.todayISO(); S.commit('settings');
       U.toast(r === 'downloaded' ? 'Backup file downloaded. Keep it safe.' : 'Backup saved', 3200);

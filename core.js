@@ -301,8 +301,8 @@
     }
     return out;
   };
-  // Loans made from M-Pesa rows tagged "Business debt": money in = a loan I received (I owe: Debtors),
-  // money out = a loan I gave (they owe me: Creditors). Kept in step with the row's tag.
+  // Loans made from M-Pesa rows tagged "Business debt": money in = a loan I received (I owe: Creditors),
+  // money out = a loan I gave (they owe me: Debtors). Kept in step with the row's tag.
   A.syncLoan = function (r) {
     var want = r && r.tag && U.key(r.tag) === 'business debt' && (r.dir === 'in' || r.dir === 'out');
     var i, cur = null;
@@ -327,7 +327,7 @@
   };
 
   /* ---------- rendering ---------- */
-  var NAV = [['money', 'Money', 'money'], ['sum', 'Summary', 'sum'], ['add', 'Add', 'plus'], ['biz', 'Business', 'biz'], ['menu', 'More', 'more']];
+  var NAV = [['money', 'Money', 'money'], ['sum', 'Summary', 'sum'], ['add', 'Add', 'plus'], ['personal', 'Personal', 'people'], ['menu', 'More', 'more']];
   var MORE_TABS = ['menu', 'customers', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
 
   A.shell = function () {
@@ -335,7 +335,7 @@
     var nav = NAV.map(function (t) {
       if (t[0] === 'add') return '<button class="add" data-tab="add" aria-label="Add messages"><span>' + A.IC.plus + '</span><em>Add</em></button>';
       var on = t[0] === 'menu' ? MORE_TABS.indexOf(A.st.tab) >= 0 : A.st.tab === t[0];
-      return '<button data-tab="' + t[0] + '" class="' + (on ? 'on' : '') + '">' + A.IC[t[2]] + (t[0] === 'biz' && A.L ? A.L('biz') : t[1]) + '</button>';
+      return '<button data-tab="' + t[0] + '" class="' + (on ? 'on' : '') + '">' + A.IC[t[2]] + t[1] + '</button>';
     }).join('');
     U.$('#app').innerHTML =
       '<div class="top"><div class="lockup">' + C.Logo.icon(30) + C.Logo.wordmark(20) + '</div><button class="shop acc-btn" id="acc-sw" aria-label="My accounts">⇄ ' + U.esc(s.shopName || 'My account') + ' ▾</button>' +
@@ -375,6 +375,8 @@
   A.MORE_SUB = ['customers', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
   A.backTarget = function () { return A.MORE_SUB.indexOf(A.st.tab) >= 0 && A.st.from === 'menu' ? 'menu' : 'money'; };
   A.go = function (tab, silent) {
+    if (tab === 'sum') A.st.sumSub = 'sum';
+    if (tab === 'biz') { A.st.sumSub = 'biz'; tab = 'sum'; }   // Business now lives inside Summary
     var prev = A.st.tab;
     A.st.from = prev === 'menu' ? 'menu' : null;
     A.st.tab = tab;
@@ -387,6 +389,7 @@
   A.render = function (top) {
     var main = U.$('#main');
     if (!main) return;
+    if (A.st.tab === 'biz') { A.st.sumSub = 'biz'; A.st.tab = 'sum'; }
     var y = top ? 0 : main.scrollTop;
     var v = A.V[A.st.tab];
     if (A.select) A.select.before(A.st.tab);

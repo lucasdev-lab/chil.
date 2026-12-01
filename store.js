@@ -1,7 +1,7 @@
 /* Chil storage: everything lives on this phone, in localStorage. */
 (function () {
   var C = window.Chil;
-  var KEYS = { settings: 'settings', tx: 'tx', rules: 'rules', biz: 'biz', debts: 'debts', cash: 'cash' };
+  var KEYS = { settings: 'settings', tx: 'tx', rules: 'rules', biz: 'biz', debts: 'debts', cash: 'cash', personal: 'personal' };
   // Accounts (profiles). The first account keeps the old key names, so nothing changes for existing users.
   var PROF_KEY = 'chil.profiles', active = 'p1';
   function keyOf(k, id) { id = id || active; return id === 'p1' ? 'chil.' + KEYS[k] : 'chil.' + id + '.' + KEYS[k]; }
@@ -17,7 +17,7 @@
     setupDone: false, lastBackup: null, customTags: [],
     closedDate: null, greetedDate: null, lastImportAt: null, installedAt: null, backupSnoozeUntil: null, v2: false, v3: false, hidden: [], mode: 'business', members: [], pledges: [], chama: null, savings: null
   };
-  var D = { settings: null, tx: [], rules: {}, biz: { capital: null, rows: [], stockSnaps: [], equip: [], mpesaBal: null }, debts: [], cash: { days: {}, used: [], banked: [], bankBal: {}, v4: true } };
+  var D = { settings: null, tx: [], rules: {}, biz: { capital: null, rows: [], stockSnaps: [], equip: [], mpesaBal: null }, debts: [], personal: [], cash: { days: {}, used: [], banked: [], bankBal: {}, v4: true } };
   var warned = false;
 
   function read(k, def) {
@@ -56,6 +56,7 @@
     }
     return out;
   }
+  function cleanPersonal(l) { return Array.isArray(l) ? l.filter(function (x) { return x && x.id && x.date && typeof x.amount === 'number' && isFinite(x.amount) && (x.kind === 'in' || x.kind === 'out'); }) : []; }
   function cleanCash(c) {
     var out = { days: {}, used: [], banked: [], bankBal: {}, v4: true };
     if (c && typeof c === 'object') {
@@ -124,6 +125,7 @@
       D.biz = cleanBiz(read('biz', null));
       try { localStorage.removeItem('chil.work'); } catch (e) { /* the old Workings page was removed in 1.0.1 */ }
       D.debts = read('debts', []);
+      D.personal = cleanPersonal(read('personal', []));
       D.cash = cleanCash(read('cash', null));
       migrate();
       migrate3();
@@ -137,8 +139,8 @@
     },
     exportAll: function () {
       return {
-        app: 'chil', version: 1, exportedAt: new Date().toISOString(), account: (Store.profiles().list.filter(function (x) { return x.id === active; })[0] || {}).name,
-        settings: D.settings, tx: D.tx, rules: D.rules, biz: D.biz, debts: D.debts, cash: D.cash
+        app: 'chil', version: 1, source: window.ChilApp ? 'app' : 'web', exportedAt: new Date().toISOString(), account: (Store.profiles().list.filter(function (x) { return x.id === active; })[0] || {}).name,
+        settings: D.settings, tx: D.tx, rules: D.rules, biz: D.biz, debts: D.debts, cash: D.cash, personal: D.personal
       };
     },
     // Returns {ok, message, counts}. mode: 'replace' only (simple and predictable).
@@ -152,12 +154,51 @@
       D.biz = cleanBiz(obj.biz);
       D.debts = obj.debts;
       D.cash = cleanCash(obj.cash);
+      D.personal = cleanPersonal(obj.personal);
       migrate();
       migrate3();
       Store.commit();
       return { ok: true, counts: { tx: D.tx.length, debts: D.debts.length } };
     },
+    // Keep a copy of what is on the phone now, so a restore can be undone.
+    saveUndo: function () {
+      try { localStorage.setItem('chil.undo', JSON.stringify({ at: new Date().toISOString(), data: Store.exportAll() })); return true; } catch (e) { return false; }
+    },
+    undoInfo: function () { try { var u = JSON.parse(localStorage.getItem('chil.undo') || 'null'); return u && u.data ? { at: u.at, tx: (u.data.tx || []).length, debts: (u.data.debts || []).length } : null; } catch (e) { return null; } },
+    undoRestore: function () {
+      var u = null; try { u = JSON.parse(localStorage.getItem('chil.undo') || 'null'); } catch (e) { u = null; }
+      if (!u || !u.data) return { ok: false, message: 'Nothing to undo.' };
+      var r = Store.importAll(u.data); if (r.ok) { try { localStorage.removeItem('chil.undo'); } catch (e) { /* ignore */ } } return r;
+    },
+    // Add a backup's records to what is already here. Nothing is deleted and nothing is counted twice.
+    mergeAll: function (obj) {
+      if (!obj || obj.app !== 'chil' || !Array.isArray(obj.tx) || !Array.isArray(obj.debts)) return { ok: false, message: 'This file is not a Chil backup.' };
+      var add = { tx: 0, debts: 0, other: 0 };
+      function key(x) { return x && x.id ? 'id:' + x.id : JSON.stringify(x); }
+      function union(mine, theirs, kf, counter) {
+        var seen = {}; mine.forEach(function (x) { seen[kf(x)] = 1; });
+        theirs.forEach(function (x) { var k = kf(x); if (!seen[k]) { seen[k] = 1; mine.push(x); if (counter) add[counter]++; } });
+        return mine;
+      }
+      D.tx = union(D.tx, obj.tx, function (x) { return x.code ? 'c:' + x.code + (x.sim || '') : [x.date, x.time, x.amount, x.dir, x.name].join('|'); }, 'tx');
+      D.debts = union(D.debts, obj.debts, function (x) { return x.id ? 'id:' + x.id : [x.kind, x.name, x.amount, x.date].join('|'); }, 'debts');
+      var ob = cleanBiz(obj.biz);
+      D.biz.rows = union(D.biz.rows, ob.rows, key, 'other'); D.biz.stockSnaps = union(D.biz.stockSnaps, ob.stockSnaps, key, 'other'); D.biz.equip = union(D.biz.equip, ob.equip, key, 'other');
+      if (D.biz.capital == null && ob.capital != null) D.biz.capital = ob.capital;
+      D.personal = union(D.personal, cleanPersonal(obj.personal), key, 'other');
+      Object.keys(obj.rules || {}).forEach(function (k) { if (!(k in D.rules)) D.rules[k] = obj.rules[k]; });
+      var oc = cleanCash(obj.cash);
+      Object.keys(oc.days).forEach(function (d) { if (!D.cash.days[d]) D.cash.days[d] = oc.days[d]; });
+      D.cash.used = union(D.cash.used, oc.used, key, 'other'); D.cash.banked = union(D.cash.banked, oc.banked, key, 'other');
+      Object.keys(oc.bankBal || {}).forEach(function (k) { if (!(k in D.cash.bankBal)) D.cash.bankBal[k] = oc.bankBal[k]; });
+      D.tx.sort(function (a, b) { return (a.ts || '') < (b.ts || '') ? 1 : (a.ts || '') > (b.ts || '') ? -1 : 0; });
+      migrate(); migrate3(); Store.commit();
+      return { ok: true, added: add };
+    },
     // ----- accounts -----
+    rawKey: function (k, id) { return keyOf(k, id); },
+    keyNames: function () { return Object.keys(KEYS); },
+    regKey: PROF_KEY,
     profiles: function () { var r = readReg() || { active: active, list: [{ id: active, name: 'My shop', type: 'business' }] }; return { active: active, list: r.list }; },
     profileType: function () { var p = Store.profiles().list.filter(function (x) { return x.id === active; })[0]; return p ? p.type : 'business'; },
     setProfileType: function (t) {

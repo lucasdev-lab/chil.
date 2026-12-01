@@ -117,16 +117,16 @@
     var mpesa = typed != null ? typed : (mp.auto != null ? mp.auto : 0);
     var cash = cashAt ? cashAt.value : 0, bank = bankAcc.total;
     var snap = snapBefore(date, false), stock = snap ? snap.value : 0;
-    var debtors = debtOpenAt('owed', date), equip = U.sum(S.D.biz.equip, function (e) { return e.value; });
-    var assets = U.round2(mpesa + cash + bank + stock + debtors + equip);
-    var creditors = debtOpenAt('owe', date);
-    var net = U.round2(assets - creditors);
+    var creditors = debtOpenAt('owed', date), equip = U.sum(S.D.biz.equip, function (e) { return e.value; });
+    var assets = U.round2(mpesa + cash + bank + stock + creditors + equip);
+    var debtors = debtOpenAt('owe', date);
+    var net = U.round2(assets - debtors);
     var pl = A.bizCalc(null, date), sm = pl.sm;
     var drawings = U.round2((sm.spent + sm.saved - sm.outBiz) - sm.inPer - sm.inUn + pl.cashUsed);
     var cap = S.D.biz.capital || 0;
     var other = U.round2(net - (cap + pl.profit - drawings));
-    return { date: date, mpesa: mpesa, mpesaAuto: mp.auto, mpesaTyped: typed != null, cash: cash, cashDate: cashAt ? cashAt.date : null, bank: bank, stock: stock, stockDate: snap ? snap.date : null, debtors: debtors, equip: equip,
-      assets: assets, creditors: creditors, net: net, cap: cap, profit: pl.profit, drawings: drawings, other: other };
+    return { date: date, mpesa: mpesa, mpesaAuto: mp.auto, mpesaTyped: typed != null, cash: cash, cashDate: cashAt ? cashAt.date : null, bank: bank, stock: stock, stockDate: snap ? snap.date : null, creditors: creditors, equip: equip,
+      assets: assets, debtors: debtors, net: net, cap: cap, profit: pl.profit, drawings: drawings, other: other };
   };
   function bsRows(b, money) {
     return [
@@ -135,12 +135,12 @@
       ['r', 'Cash in hand' + (b.cashDate ? ' (counted ' + U.fmtDayYear(b.cashDate) + ')' : ' (type your closing cash in Money)'), b.cash],
       ['r', 'Money in bank', b.bank],
       ['r', 'Stock on the shelf' + (b.stockDate ? ' (counted ' + U.fmtDayYear(b.stockDate) + ')' : ''), b.stock],
-      ['r', 'Creditors (people who owe you)', b.debtors],
+      ['r', 'Debtors (people who owe you)', b.creditors],
       ['r', 'Equipment and other assets', b.equip],
       ['t', 'Total assets', b.assets],
       ['h', 'What you owe (Liabilities)'],
-      ['r', 'Debtors (people you owe)', b.creditors],
-      ['t', 'Total liabilities', b.creditors],
+      ['r', 'Creditors (people you owe)', b.debtors],
+      ['t', 'Total liabilities', b.debtors],
       ['t', 'Net worth (assets minus liabilities)', b.net],
       ['h', 'What belongs to you (Owner\'s equity)'],
       ['r', 'Capital', b.cap],

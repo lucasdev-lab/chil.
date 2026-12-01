@@ -77,7 +77,7 @@
       if (!b.hasClose) doc.para('Tip: type the value of your stock in Business so profit is exact.', 9, [0.5, 0.5, 0.55]);
       var bs = A.balanceSheet(to);
       doc.h2('8. Balance sheet at ' + U.fmtDayYear(to));
-      doc.kv([['M-Pesa and Pochi', m2(bs.mpesa)], ['Cash in hand', m2(bs.cash)], ['Money in bank', m2(bs.bank)], ['Stock on the shelf', m2(bs.stock)], ['Creditors (owe you)', m2(bs.debtors)], ['Equipment and other', m2(bs.equip)], ['Total assets', m2(bs.assets), true], ['Debtors (you owe)', m2(bs.creditors)], ['Net worth', m2(bs.net), true]]);
+      doc.kv([['M-Pesa and Pochi', m2(bs.mpesa)], ['Cash in hand', m2(bs.cash)], ['Money in bank', m2(bs.bank)], ['Stock on the shelf', m2(bs.stock)], ['Debtors (owe you)', m2(bs.creditors)], ['Equipment and other', m2(bs.equip)], ['Total assets', m2(bs.assets), true], ['Creditors (you owe)', m2(bs.debtors)], ['Net worth', m2(bs.net), true]]);
     }
 
     // bank
@@ -92,7 +92,7 @@
     doc.h2('10. Debtors and creditors');
     ['owed', 'owe'].forEach(function (k) {
       var list = open.filter(function (d) { return d.kind === k; });
-      doc.para(k === 'owed' ? 'Creditors (people who owe you)' : 'Debtors (people you owe)', 10, [0.2, 0.2, 0.25]);
+      doc.para(k === 'owed' ? 'Debtors (people who owe you)' : 'Creditors (people you owe)', 10, [0.2, 0.2, 0.25]);
       doc.table([{ h: 'Name', w: 0.28, a: 'l' }, { h: 'Phone', w: 0.2, a: 'l' }, { h: 'For', w: 0.2, a: 'l' }, { h: 'Status', w: 0.14, a: 'l' }, { h: 'Balance', w: 0.18, a: 'r' }],
         list.map(function (d) { var i = A.debtInfo(d); return [d.name, d.phone || '', d.desc || '', i.label, m2(i.bal)]; }), list.length ? ['Total', '', '', '', m2(U.sum(list, function (d) { return A.debtInfo(d).bal; }))] : null);
     });
@@ -109,8 +109,10 @@
 
     if (A.has('savings') && A.savingsReport) A.savingsReport(doc, m2);
 
+    if (A.personalReport) A.personalReport(doc, m2, from, to);
+
     // every record
-    doc.h2('12. All records (' + tx.length + ')');
+    doc.h2('13. All records (' + tx.length + ')');
     var rows = tx.slice(0, 600).map(function (r) {
       var out = r.dir === 'out' ? r.amount + (r.fee || 0) : r.dir === 'own' ? (r.fee || 0) : 0;
       return [U.fmtDay(r.date), (r.name || r.kind || '') + (r.bank ? ' (' + (r.account || 'bank') + ')' : ''), r.tag || (r.dir === 'own' ? 'Own money' : ''), r.dir === 'in' ? m2(r.amount) : '', out ? m2(out) : ''];

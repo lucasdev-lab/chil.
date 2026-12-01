@@ -9,14 +9,16 @@
     ['Training (More)', 'A short lesson for first-time users: add messages, choose categories, type cash, look at Summary, set closing time and save a backup. Steps tick by themselves.'],
     ['Money in bank (More)', 'Shows each bank account, its balance from your latest bank message, and the bank money in and out. Tap Cash taken to bank to record cash you deposited. That lowers your cash in hand and raises the bank. Tap Set to type a balance yourself.'],
     ['Summary', 'Shows how much came in, how much went out, and what is left, for a day, a month or a range. Use it to compare periods and see which categories took your money.'],
-    ['Business', 'Shows sales, profit and a balance sheet built from your messages and your Business rows. Add stock bought and other business costs that M-Pesa does not show. Type your stock value yourself when you count it. Capital is the money you started with.'],
+    ['Summary and Business', 'Summary has two parts, switched at the top. Summary shows money in, money out and what is left for a day, month or year. Business shows sales, profit and a balance sheet built from your messages and your Business rows. Add stock bought and other business costs that M-Pesa does not show. Type your stock value now and then.'],
+    ['Personal', 'Write your own money calculations that are not in the business or in M-Pesa messages, for example school fees paid in cash. Choose Money in or Money out, write what it is for and the amount. They show here by month and they also appear in your reports (the PDF sent to WhatsApp, and print).'],
+    ['Adding more to a debtor or creditor', 'Open the name in More, Debtors and creditors. If the same person borrows again, type the extra amount under Borrowed more and tap Add more. It adds to the same name and keeps a list of every extra amount.'],
     ['Customers (More)', 'Everyone who paid you by M-Pesa, ranked by total spent. Tap a name to see payments. Print or save a report for one customer or all customers. Family and friends can be hidden.'],
     ['Several accounts', 'Tap the orange name at the top (it has the arrows) to switch accounts or add one. Each account is separate, like two WhatsApp accounts: its own records, debts and settings. Choose Business, Merry-go-round or Savings group for each one. You can add as many as you need. All accounts use the same activation code, and all M-Pesa messages you add in any account count together for your daily limit. Shop hours and closing reminders are only for Business accounts.'],
     ['Savings group', 'For friends saving together, each an unequal amount. Add the members, then tap a name to add cash they gave. M-Pesa money from a member is counted automatically. Chil shows each person\'s total, their share in % of the group, and ranks everyone from top to least.'],
     ['Business tags', 'In a Business account, money you receive and money you send are counted as Business automatically. A category is optional. On Money, tap Show them to see rows with no category and change only the ones that are not business to Personal.'],
     ['Android app: share messages to Chil', 'No permission needed. In your Messages app, open an M-Pesa message, tap Share (or copy it), and choose Chil. Chil opens with the messages ready to read. If you copied messages and open Chil, it offers to add them.'],
     ['Android says the app is blocked or SMS is greyed out', 'Google Play Protect blocks apps from outside the Play Store that read SMS. Open the Play Store, tap your picture, Play Protect, the gear, and turn off scanning while you install. Then go to Settings, Apps, Chil, the three dots, Allow restricted settings, and allow SMS. If you do not want to do this, use Share to Chil instead. It needs no permission.'],
-    ['Debtors and creditors (More)', 'Creditors are people who owe you. Debtors are people you owe. Add the amount, a due date and record each payment. Long-press a row to select several and copy them.'],
+    ['Debtors and creditors (More)', 'Debtors are people who owe you. Creditors are people you owe. Add the amount, a due date and record each payment. Long-press a row to select several and copy them.'],
     ['Expenditure (More)', 'All your money out in one place: grouped Business, Personal, Savings, then by category with totals. Tap a category to see when and on what. Choose a month or all time, then print or save to Excel.'],
     ['Calculator and Search (More)', 'Calculator is for quick sums. Search finds names, amounts, categories and M-Pesa codes.'],
     ['Settings (More)', 'Shop name, PIN lock, backup and restore, close shop, your subscription and activation code, and the privacy policy.']
@@ -49,7 +51,7 @@
   ];
   var QUIZ = [
     ['Where is your data stored?', ['On the seller\'s server', 'Only on your phone', 'On M-Pesa'], 1],
-    ['Creditors are people who...', ['owe you money', 'you owe money', 'work for you'], 0],
+    ['Debtors are people who...', ['owe you money', 'you owe money', 'work for you'], 0],
     ['What must you pick for each money-in or money-out item?', ['Business or Personal and a category', 'Only the date', 'Nothing'], 0],
     ['Cash you give an agent to put on M-Pesa is...', ['A sale', 'An expense', 'Your own money moving'], 2],
     ['Before changing phones you should...', ['Delete the app', 'Make a backup', 'Turn off M-Pesa'], 1],
