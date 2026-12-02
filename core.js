@@ -11,6 +11,8 @@
   function ic(path) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg>'; }
   A.IC = {
     money: ic('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>'),
+    home: ic('<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10M10 20v-6h4v6"/>'),
+    bell: ic('<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>'),
     sum: ic('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
     plus: ic('<path d="M12 5v14M5 12h14"/>'),
     biz: ic('<path d="M3 17l5-5 4 4 8-9"/><path d="M15 7h5v5"/>'),
@@ -49,7 +51,7 @@
     var rules = S.D.rules, n = 0, biz = A.has && A.has('business');
     list.forEach(function (r) {
       if (r.dir === 'own') return;
-      if (biz && r.auto && r.dir === 'out' && r.bucket === 'personal') r.bucket = 'business';   // business account: money sent is Business unless you change it
+      if (rules['own|' + U.key(r.name)] && !r.xfer && !r.tag && (r.dir === 'in' || r.dir === 'out')) { A.setTransfer(r, true); n++; return; }   // learned: this name is your own money moving
       var ru = rules[A.ruleKey(r)];
       if (!ru) return;
       var changed = false;
@@ -62,7 +64,7 @@
   // Does the record still need the owner's attention?
   A.needsTag = function (r) {
     if (r.dir === 'own') return false;
-    if (A.has && A.has('business')) return !r.bucket;   // business account: Business is the default, a category is optional
+    if (A.has && A.has('business')) return r.dir === 'in' ? !r.bucket : (!r.tag);   // business account: money in is Business by default; money out is Personal by default but needs a category
     if (r.dir === 'in') return !r.bucket || !r.tag;
     if (r.tag === 'Savings') return false;
     return !r.bucket || !r.tag;
@@ -327,7 +329,7 @@
   };
 
   /* ---------- rendering ---------- */
-  var NAV = [['money', 'Money', 'money'], ['sum', 'Summary', 'sum'], ['add', 'Add', 'plus'], ['personal', 'Personal', 'people'], ['menu', 'More', 'more']];
+  var NAV = [['money', 'Home', 'home'], ['sum', 'Summary', 'sum'], ['add', 'Add', 'plus'], ['personal', 'Personal', 'people'], ['menu', 'More', 'more']];
   var MORE_TABS = ['menu', 'customers', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
 
   A.shell = function () {
@@ -339,7 +341,7 @@
     }).join('');
     U.$('#app').innerHTML =
       '<div class="top"><div class="lockup">' + C.Logo.icon(30) + C.Logo.wordmark(20) + '</div><button class="shop acc-btn" id="acc-sw" aria-label="My accounts">⇄ ' + U.esc(s.shopName || 'My account') + ' ▾</button>' +
-      '<button class="icon-btn" data-tab="search" aria-label="Search">' + A.IC.search + '</button><button class="icon-btn" data-tab="more" aria-label="Settings">' + A.IC.gear + '</button></div>' +
+      '<button class="icon-btn bell" data-tab="notes" aria-label="Notifications">' + A.IC.bell + (A.notesCount && A.notesCount() ? '<i class="dot-n">' + A.notesCount() + '</i>' : '') + '</button><button class="icon-btn" data-tab="search" aria-label="Search">' + A.IC.search + '</button><button class="icon-btn" data-tab="more" aria-label="Settings">' + A.IC.gear + '</button></div>' +
       '<div id="main"></div><nav class="nav">' + nav + '</nav>';
     var asw = U.$('#acc-sw'); if (asw) asw.onclick = function () { if (A.accountsSheet) A.accountsSheet(); };
     U.$$('[data-tab]', U.$('#app')).forEach(function (b) {
@@ -372,7 +374,7 @@
       U.toast('Press back again to exit', 2200, 'exit');
     });
   };
-  A.MORE_SUB = ['customers', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
+  A.MORE_SUB = ['notes', 'customers', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
   A.backTarget = function () { return A.MORE_SUB.indexOf(A.st.tab) >= 0 && A.st.from === 'menu' ? 'menu' : 'money'; };
   A.go = function (tab, silent) {
     if (tab === 'sum') A.st.sumSub = 'sum';

@@ -14,7 +14,7 @@
       if (st.acct) { if (!(r.bank && r.account === st.acct)) return false; }
       else if (st.sim && (r.bank || r.sim !== st.sim)) return false;
       if (st.month !== 'all' && U.monthKey(r.date) !== st.month) return false;
-      if (st.onlyUntagged && !(A.has('business') ? A.noCategory(r) : A.needsTag(r))) return false;
+      if (st.onlyUntagged && !A.needsTag(r)) return false;
       return true;
     });
   }
@@ -157,9 +157,7 @@
       h += A.reportBanner ? A.reportBanner() : '';
       h += A.subBanner ? A.subBanner() : '';
       h += cashCard();
-      var un = S.D.tx.filter(A.has('business') ? A.noCategory : A.needsTag).length;
-      if (un && A.has('business')) h += '<div class="banner">' + un + (un === 1 ? ' record is' : ' records are') + ' counted as Business automatically. Tap Show them and change only the ones that are not business. <button data-act="untag">' + (st.onlyUntagged ? 'Show all' : 'Show them') + '</button></div>';
-      else if (un) h += '<div class="banner">' + un + (un === 1 ? ' record needs' : ' records need') + ' a category. <button data-act="untag">' + (st.onlyUntagged ? 'Show all' : 'Show them') + '</button></div>';
+      if (st.onlyUntagged) h += '<div class="banner">Showing only the records that need a category. <button data-act="untag">Show all</button></div>';
       h += '<div class="row" style="margin-bottom:10px"><select class="sel grow" id="m-month"><option value="all">All time</option>' +
         ms.map(function (k) { return '<option value="' + k + '"' + (k === st.month ? ' selected' : '') + '>' + U.monthLabel(k) + '</option>'; }).join('') + '</select></div>';
       var cur = st.acct ? 'bank:' + st.acct : st.sim ? 'sim:' + st.sim : '';
@@ -265,7 +263,7 @@
         tags.map(function (t) { return '<button class="chip' + (!sel.custom && sel.tag === t ? ' on' : '') + '" data-t="' + U.esc(t) + '">' + U.esc(t) + '</button>'; }).join('') + '</div>' +
         '<input class="in" id="tg-custom" style="margin-top:10px" maxlength="30" placeholder="Or type your own tag" value="' + U.esc(sel.custom) + '">' +
         '<label class="check-row"><input type="checkbox" id="tg-rule"> Always tag ' + U.esc(r.name) + ' the same way</label>' +
-        '<label class="check-row"><input type="checkbox" id="tg-own"> This is my own money moving between my accounts' + (r.kind === 'bank-cash-deposit' ? ' (my cash taken to the bank)' : '') + ', not ' + (r.dir === 'in' ? 'a sale' : 'spending') + '</label>' +
+        '<button class="btn ghost small" id="tg-ownbtn" type="button" style="margin-top:6px">This is my own money moving between my accounts</button>' +
         '<div class="err" id="tg-err"></div><button class="btn green block" id="tg-save">Save</button>' + (r.manual ? '<button class="btn ghost block" id="tg-del" style="margin-top:8px">Delete this entry</button>' : '');
       return h;
     }
@@ -275,6 +273,7 @@
         U.$$('[data-t]', b).forEach(function (x) { x.onclick = function () { sel.custom = ''; sel.tag = x.getAttribute('data-t'); draw(); keep(b); }; });
         U.$('#tg-custom', b).oninput = function () { sel.custom = this.value; };
         U.$('#tg-save', b).onclick = function () { save(b); };
+        var ob = U.$('#tg-ownbtn', b); if (ob) ob.onclick = function () { A.setTransfer(r, true); S.D.rules['own|' + U.key(r.name)] = { own: true }; S.commit('tx', 'rules'); A.closeSheet(); U.toast('Saved. Chil will remember this name as your own money.', 3000); A.refresh(); };
         var dl = U.$('#tg-del', b); if (dl) dl.onclick = function () { S.D.tx = S.D.tx.filter(function (x) { return x.code !== r.code; }); S.commit('tx'); A.closeSheet(); A.refresh(); U.toast('Deleted'); };
       });
     }
@@ -285,11 +284,10 @@
       var tag = custom || sel.tag || null;
       ruleOn = U.$('#tg-rule', b).checked;
       var err = U.$('#tg-err', b);
-      if (U.$('#tg-own', b).checked) { A.setTransfer(r, true); A.closeSheet(); U.toast('Saved as your own money'); A.refresh(); return; }
       var isSav = tag && U.key(tag) === 'savings';
       if (r.dir === 'in' && !sel.bucket) { err.textContent = 'Please choose Business or Personal.'; return; }
       if (r.dir === 'out' && !isSav && !sel.bucket) { err.textContent = 'Please choose Business or Personal.'; return; }
-      if (!tag) { err.textContent = 'Please choose a category or type your own.'; return; }
+      if (!tag && !(r.dir === 'in' && A.has('business'))) { err.textContent = 'Please choose a category or type your own.'; return; }
       if (custom) { var found = A.allTags(r.dir).filter(function (t) { return U.key(t) === U.key(custom); })[0]; tag = found || custom; if (!found) A.rememberTag(custom); }
       r.bucket = sel.bucket || r.bucket || null; r.tag = tag; delete r.auto;
       A.syncLoan(r);

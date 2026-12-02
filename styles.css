@@ -287,3 +287,10 @@ tr.tx,.cust-h{-webkit-touch-callout:none;-webkit-user-select:none;user-select:no
 .mk-nav{display:flex;justify-content:space-around;margin-top:6px;color:var(--mute)}
 .mk-on{color:var(--o-d);font-weight:800}
 .dots{display:flex;gap:6px;justify-content:center;margin:8px 0}.dots i{width:8px;height:8px;border-radius:50%;background:rgba(127,127,127,.35)}.dots i.on{background:var(--o)}
+.icon-btn.bell{position:relative}
+.dot-n{position:absolute;top:3px;right:2px;min-width:16px;height:16px;padding:0 4px;border-radius:9px;background:var(--o);color:#fff;font:700 10px/16px system-ui,sans-serif;font-style:normal;text-align:center}
+.note{display:flex;gap:10px;align-items:flex-start;background:var(--card,#fff);border-radius:16px;padding:12px 14px;margin:0 0 10px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.note .nb{width:36px;height:36px;border-radius:50%;background:var(--o-l);display:grid;place-items:center;flex:none;color:var(--o-d)}
+.note .nb svg{width:20px;height:20px}
+.note b{display:block;font-size:15px}.note p{margin:2px 0 8px;color:var(--mute,#667);font-size:14px}
+.note.new{border-left:4px solid var(--o)}
