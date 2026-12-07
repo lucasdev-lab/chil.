@@ -114,7 +114,7 @@
       var mx = Math.max.apply(null, its.map(function (i) { return i.max || i.qty; }).concat([1]));
       h += its.map(function (i) {
         var low = i.qty <= 0 || (i.low && i.qty <= i.low);
-        return '<div class="it"><div class="g"><b>' + U.esc(i.name) + '</b><div class="left' + (low ? ' low' : '') + '">' + (i.qty <= 0 ? 'Finished' : K(i.qty) + (i.unit ? ' ' + U.esc(i.unit) : '') + ' left') + '</div><div class="bar"><i style="width:' + Math.min(100, Math.round(i.qty / (i.max || mx) * 100)) + '%;' + (low ? 'background:#E08A00' : '') + '"></i></div></div>' +
+        return '<div class="it"><div class="g"><button class="nm" data-edit="' + i.id + '">' + U.esc(i.name) + ' <span class="mute">edit</span></button><div class="left' + (low ? ' low' : '') + '">' + (i.qty <= 0 ? 'Finished' : K(i.qty) + (i.unit ? ' ' + U.esc(i.unit) : '') + ' left') + '</div><div class="bar"><i style="width:' + Math.min(100, Math.round(i.qty / (i.max || mx) * 100)) + '%;' + (low ? 'background:#E08A00' : '') + '"></i></div></div>' +
           '<button class="minus" data-out="' + i.id + '" aria-label="Take ' + U.esc(i.name) + ' out">−</button><button class="plus-s" data-in="' + i.id + '" aria-label="Restock ' + U.esc(i.name) + '">' + ic('<path d="M12 5v14M5 12h14"/>', 24) + '</button></div>';
       }).join('');
       h += '<button class="btn ghost block" data-add="1" style="margin-top:8px">' + (its.length ? 'Add another item' : 'Add your first item') + '</button>';
@@ -124,9 +124,28 @@
     mount: function (root) {
       U.$$('[data-in]', root).forEach(function (b) { b.onclick = function () { restockSheet(b.getAttribute('data-in')); }; });
       U.$$('[data-out]', root).forEach(function (b) { b.onclick = function () { outSheet(b.getAttribute('data-out')); }; });
+      U.$$('[data-edit]', root).forEach(function (b) { b.onclick = function () { editItemSheet(b.getAttribute('data-edit')); }; });
       U.$('[data-add]', root).onclick = addItemSheet;
     }
   };
+  function editItemSheet(id) {
+    var it = O.item(id), mv = S.D.ops.moves.filter(function (m) { return m.item === id; }).sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); }).slice(0, 8);
+    var lab = { 'in': 'came in', finished: 'finished', damaged: 'damaged', home: 'for home', fix: 'corrected' };
+    A.sheet('<h2>Fix ' + U.esc(it.name) + '</h2><label class="f">Name</label><input class="in" id="e-n" value="' + U.esc(it.name) + '">' +
+      '<div class="two"><div><label class="f">In stock now</label><input class="in big-in" id="e-q" inputmode="decimal" value="' + it.qty + '"></div><div><label class="f">Cost each (KSh)</label><input class="in big-in" id="e-a" inputmode="decimal" value="' + Math.round(it.avg * 100) / 100 + '"></div></div>' +
+      '<div class="hint">Changing the count only fixes your stock. It does not count as a sale or a loss.</div><div class="err" id="e"></div><button class="btn block" id="e-s">Save</button>' +
+      (mv.length ? '<label class="f" style="margin-top:14px">Recent entries. Tap ✕ to undo one.</label>' + mv.map(function (m) { return '<div class="brow"><span>' + U.fmtDay(m.date) + ' · ' + (lab[m.type] || m.type) + ' ' + K(Math.abs(m.qty)) + (m.type === 'in' ? ' · KSh ' + K(m.cost) : '') + '</span><button class="x" data-u="' + m.id + '" aria-label="Undo">✕</button></div>'; }).join('') : '') +
+      '<button class="btn ghost block" id="e-d" style="margin-top:14px;color:var(--red)">Delete this item</button>',
+      function (b) {
+        U.$('#e-s', b).onclick = function () {
+          var n = U.$('#e-n', b).value.trim(), q = C.Calc.evalExpr(U.$('#e-q', b).value), a = C.Calc.evalExpr(U.$('#e-a', b).value);
+          if (!n) { U.$('#e', b).textContent = 'Give the item a name.'; return; } if (q == null || q < 0) { U.$('#e', b).textContent = 'How many are in stock now?'; return; }
+          it.name = n; O.fixStock(id, q, a != null && a >= 0 ? a : null); A.closeSheet(); U.toast('Stock fixed'); A.refresh();
+        };
+        U.$$('[data-u]', b).forEach(function (x) { x.onclick = function () { O.removeEntry('move', x.getAttribute('data-u')); A.closeSheet(); U.toast('Undone'); A.refresh(); editItemSheet(id); }; });
+        U.$('#e-d', b).onclick = function () { A.confirm('Delete ' + it.name + '?', 'Its sales and losses stay in your reports. Its stock count goes.', 'Delete', function () { O.deleteItem(id); A.refresh(); }, true); };
+      });
+  }
   function addItemSheet() {
     A.sheet('<h2>New item</h2><label class="f">Name</label><input class="in" id="i-n" placeholder="e.g. Sugar 2kg"><label class="f">Counted in (optional)</label><input class="in" id="i-u" placeholder="e.g. packets, cartons"><div class="err" id="e"></div><button class="btn block" id="i-s" style="margin-top:10px">Add item</button>', function (b) {
       U.$('#i-s', b).onclick = function () { var n = U.$('#i-n', b).value.trim(); if (!n) { U.$('#e', b).textContent = 'Give the item a name.'; return; } var it = O.addItem(n, U.$('#i-u', b).value.trim()); A.closeSheet(); A.refresh(); restockSheet(it.id); };
@@ -279,9 +298,25 @@
   function repCompare(key) {
     var m = O.month(key), p = O.month(O.prevMonth(key)), pl = U.MONTHS[+O.prevMonth(key).split('-')[1] - 1];
     var rows = [['Sales', m.sales, p.sales], ['Cost of goods sold', m.cogs, p.cogs], ['Gross profit', m.gross, p.gross], ['Running costs', m.exp, p.exp], ['Stock lost', m.loss, p.loss], ['Net profit', m.profit, p.profit]];
-    return '<div class="card"><div class="ct">' + U.monthLabel(key) + ' against ' + pl + '</div><table class="cmp"><tr><th></th><th>' + U.MON[+key.split('-')[1] - 1] + '</th><th>' + pl.slice(0, 3) + '</th><th></th></tr>' +
-      rows.map(function (r) { var up = r[1] - r[2], good = (r[0] === 'Cost of goods sold' || r[0] === 'Running costs' || r[0] === 'Stock lost') ? up <= 0 : up >= 0; return '<tr><td>' + r[0] + '</td><td><b>' + K(r[1]) + '</b></td><td>' + K(r[2]) + '</td><td class="' + (up === 0 ? '' : good ? 'up' : 'dn') + '">' + (chg(r[1], r[2]) || '–') + '</td></tr>'; }).join('') + '</table></div>' +
-      '<div class="card"><div class="ct">Sales each week</div>' + lineChart(weeks(key), weeks(O.prevMonth(key))) + '</div>';
+    var h = '<div class="card"><div class="ct">' + U.monthLabel(key) + ' against ' + pl + '</div><table class="cmp"><tr><th></th><th>' + U.MON[+key.split('-')[1] - 1] + '</th><th>' + pl.slice(0, 3) + '</th><th></th></tr>' +
+      rows.map(function (r) { var up = r[1] - r[2], good = (r[0] === 'Cost of goods sold' || r[0] === 'Running costs' || r[0] === 'Stock lost') ? up <= 0 : up >= 0; return '<tr><td>' + r[0] + '</td><td><b>' + K(r[1]) + '</b></td><td>' + K(r[2]) + '</td><td class="' + (up === 0 ? '' : good ? 'up' : 'dn') + '">' + (chg(r[1], r[2]) || '–') + '</td></tr>'; }).join('') + '</table></div>';
+    var ms = O.months(), data = ms.map(function (k) { return { k: k, r: O.month(k), b: O.bestDay(k) }; });
+    var withData = data.filter(function (x) { return x.r.sales || x.r.exp || x.r.cogs; });
+    if (withData.length > 1) {
+      var best = withData.slice().sort(function (a, b) { return b.r.profit - a.r.profit; })[0], worst = withData.slice().sort(function (a, b) { return a.r.profit - b.r.profit; })[0];
+      var bd = null; withData.forEach(function (x) { if (x.b && (!bd || x.b.v > bd.v)) bd = x.b; });
+      h += '<div class="two2"><div class="card"><div class="k">Best month</div><div class="n up">' + U.monthLabel(best.k).replace(/ \d{4}$/, '') + '</div><div class="k">KSh ' + K(best.r.profit) + ' profit</div></div><div class="card"><div class="k">Weakest month</div><div class="n">' + U.monthLabel(worst.k).replace(/ \d{4}$/, '') + '</div><div class="k">KSh ' + K(worst.r.profit) + ' profit</div></div></div>';
+      if (bd) h += '<div class="card"><div class="k">Best day so far</div><div class="n up">' + U.fmtDayLong(bd.d) + '</div><div class="k">Sales of KSh ' + K(bd.v) + '</div></div>';
+    }
+    var mx = Math.max.apply(null, withData.map(function (x) { return Math.abs(x.r.profit); }).concat([1]));
+    h += '<div class="card"><div class="ct">Every month</div><div class="hint">Tap a month to see the details.</div>' + data.slice().reverse().map(function (x, i, arr) {
+      var prev = O.month(O.prevMonth(x.k)), d = x.r, w = Math.round(Math.abs(d.profit) / mx * 100), c = chg(d.profit, prev.profit);
+      var cats = Object.keys(d.cats).sort(function (a, b) { return d.cats[b] - d.cats[a]; })[0];
+      return '<details class="mrow"><summary><span class="mn">' + U.monthLabel(x.k) + '</span><span class="mb"><i style="width:' + w + '%;background:' + (d.profit < 0 ? '#C0392B' : '#1F9D55') + '"></i></span><b class="' + (d.profit < 0 ? 'dn' : 'up') + '">' + K(d.profit) + '</b><em>▾</em></summary>' +
+        '<div class="mdet"><div class="brow"><span>Sales</span><b>' + K(d.sales) + '</b></div><div class="brow"><span>Cost of goods sold</span><b>' + K(d.cogs) + '</b></div><div class="brow"><span>Gross profit</span><b>' + K(d.gross) + '</b></div><div class="brow"><span>Running costs</span><b>' + K(d.exp) + '</b></div>' + (d.loss ? '<div class="brow"><span>Stock lost</span><b>' + K(d.loss) + '</b></div>' : '') + (d.home ? '<div class="brow"><span>Taken for home</span><b>' + K(d.home) + '</b></div>' : '') +
+        '<div class="brow"><span>Net margin</span><b>' + (d.sales ? (d.profit / d.sales * 100).toFixed(1) : '0') + '%</b></div>' + (x.b && x.b.v ? '<div class="brow"><span>Best day</span><b>' + U.fmtDay(x.b.d) + ' · ' + K(x.b.v) + '</b></div>' : '') + (cats ? '<div class="brow"><span>Biggest cost</span><b>' + U.esc(cats) + ' · ' + K(d.cats[cats]) + '</b></div>' : '') + (c ? '<div class="brow"><span>Against last month</span><b class="' + (d.profit >= prev.profit ? 'up' : 'dn') + '">' + c + '</b></div>' : '') + '</div></details>';
+    }).join('') + '</div>';
+    return h;
   }
   function repBalance() {
     var cash = O.cashNow(), mp = O.mpesaBal() || 0, bk = O.bankBal() || 0, sv = O.stockValue(), dr = O.owedToMe(), cr = O.iOwe();

@@ -43,7 +43,13 @@
     } else if (type === 'exp') o.exp = o.exp.filter(function (x) { return x.id !== id; });
     else if (type === 'move') {
       var m = o.moves.filter(function (x) { return x.id === id; })[0]; if (!m) return;
-      var it = O.item(m.item); if (it) { if (m.type === 'in') it.qty -= m.qty; else it.qty += m.qty; }
+      var it = O.item(m.item);
+      if (it) {
+        if (m.type === 'in') { var nq = it.qty - m.qty; it.avg = nq > 0 ? Math.max(0, (it.qty * it.avg - m.cost) / nq) : it.avg; it.qty = Math.max(0, U.round2(nq)); }
+        else if (m.type === 'fix') it.qty = Math.max(0, U.round2(it.qty - m.qty));
+        else it.qty = U.round2(it.qty + m.qty);
+      }
+      S.D.debts = S.D.debts.filter(function (x) { return !(x.src === 'restock' && x.move === id && !(x.payments || []).length); }); S.commit('debts');
       o.moves = o.moves.filter(function (x) { return x.id !== id; });
     }
     S.commit('ops');
@@ -65,6 +71,13 @@
     var m = { id: U.uid(), date: U.todayISO(), item: id, type: why, qty: qty, cost: U.round2(qty * it.avg), unit: it.avg, ts: Date.now() };
     it.qty = Math.max(0, U.round2(it.qty - qty)); D().moves.push(m); S.commit('ops'); return m;
   };
+  O.fixStock = function (id, qty, avg) {
+    var it = O.item(id); if (!it) return;
+    var d = U.round2(qty - it.qty);
+    if (d !== 0) D().moves.push({ id: U.uid(), date: U.todayISO(), item: id, type: 'fix', qty: d, cost: 0, ts: Date.now() });
+    it.qty = U.round2(qty); if (avg != null) it.avg = avg; S.commit('ops');
+  };
+  O.deleteItem = function (id) { var o = D(); o.items = o.items.filter(function (x) { return x.id !== id; }); o.moves = o.moves.filter(function (m) { return m.item !== id || m.type === 'finished' || m.type === 'damaged' || m.type === 'home'; }); S.commit('ops'); };
   O.stockValue = function () { return U.round2(D().items.reduce(function (t, i) { return t + i.qty * i.avg; }, 0)); };
 
   /* ----- money in the tills ----- */
@@ -137,6 +150,21 @@
   O.month = function (key) { var r = O.monthRange(key); return O.range(r[0], r[1]); };
   O.prevMonth = function (key) { var p = key.split('-').map(Number); var d = new Date(p[0], p[1] - 2, 1); return d.getFullYear() + '-' + U.pad(d.getMonth() + 1); };
   O.day = function (d) { return O.range(d, d); };
+  O.months = function () {
+    var ks = {}, o = D(), t = U.monthKey(U.todayISO());
+    function add(d) { if (d) ks[d.slice(0, 7)] = 1; }
+    Object.keys(o.days).forEach(function (d) { if (o.days[d].sales.length) add(d); });
+    o.exp.forEach(function (e) { add(e.date); }); o.moves.forEach(function (m) { add(m.date); });
+    S.D.tx.forEach(function (r) { if (r.conf === 'sale' || r.conf === 'expense') add(r.date); });
+    ks[t] = 1; return Object.keys(ks).sort();
+  };
+  O.bestDay = function (key) {
+    var r = O.monthRange(key), best = null, seen = {};
+    Object.keys(D().days).forEach(function (d) { if (d >= r[0] && d <= r[1]) seen[d] = 1; });
+    S.D.tx.forEach(function (x) { if (x.conf === 'sale' && x.date >= r[0] && x.date <= r[1]) seen[x.date] = 1; });
+    Object.keys(seen).forEach(function (d) { var p = O.day(d).sales; if (!best || p > best.v) best = { d: d, v: p }; });
+    return best;
+  };
   O.owedToMe = function () { return C.A.debtTotals('owed').open; };
   O.iOwe = function () { return C.A.debtTotals('owe').open; };
   O.hasData = function () { var o = D(); return o.items.length || o.exp.length || Object.keys(o.days).length; };

@@ -345,3 +345,8 @@ table.cmp{width:100%;border-collapse:collapse;font-size:13px}table.cmp th{color:
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 .bals{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:12px 8px}
+
+.nm{font-size:16px;font-weight:700;text-align:left;padding:0}.nm .mute{font-size:11px;font-weight:500;margin-left:6px}
+details.mrow{border-top:1px solid #F1EEE6}details.mrow summary{display:flex;align-items:center;gap:8px;padding:12px 0;list-style:none;min-height:48px;cursor:pointer}
+details.mrow summary::-webkit-details-marker{display:none}.mn{width:104px;font-size:13px;font-weight:600}.mb{flex:1;height:8px;background:#ECE8DF;border-radius:4px;overflow:hidden}.mb i{display:block;height:100%;border-radius:4px}
+details.mrow summary b{width:70px;text-align:right;font-size:13px}details.mrow em{font-style:normal;color:var(--mute)}details[open].mrow em{transform:rotate(180deg)}.mdet{padding:0 0 12px}
