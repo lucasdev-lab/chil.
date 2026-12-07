@@ -2,7 +2,7 @@
 (function () {
   var C = window.Chil, U = C.U, S = C.Store;
   var A = { V: {}, st: {
-    tab: 'money', sim: 0, month: 'all',
+    tab: 'home', sim: 0, month: 'all',
     sumMode: 'day', sumDay: U.todayISO(), sumMonth: U.monthKey(U.todayISO()), sumYear: String(new Date().getFullYear()),
     debtView: 'owed', bizMonth: 'all', cmpOpen: false, cashDay: U.todayISO(), bsDate: U.todayISO(), custMonth: 'all', custOpen: {}
   } };
@@ -329,25 +329,26 @@
   };
 
   /* ---------- rendering ---------- */
-  var NAV = [['money', 'Home', 'home'], ['sum', 'Summary', 'sum'], ['add', 'Add', 'plus'], ['personal', 'Personal', 'people'], ['menu', 'More', 'more']];
-  var MORE_TABS = ['menu', 'customers', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
+  var NAV = [['home', 'Home', 'home', 't'], ['stock', 'Stock', 'stock', 'a'], ['add', 'Add', 'plus'], ['customers', 'People', 'people', 'b'], ['reports', 'Reports', 'reports', 'v']];
+  var HOME_TABS = ['home', 'confirm', 'today', 'notes'];
+  var MORE_TABS = ['menu', 'money', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
 
   A.shell = function () {
     var s = S.D.settings;
     var nav = NAV.map(function (t) {
-      if (t[0] === 'add') return '<button class="add" data-tab="add" aria-label="Add messages"><span>' + A.IC.plus + '</span><em>Add</em></button>';
-      var on = t[0] === 'menu' ? MORE_TABS.indexOf(A.st.tab) >= 0 : A.st.tab === t[0];
-      return '<button data-tab="' + t[0] + '" class="' + (on ? 'on' : '') + '">' + A.IC[t[2]] + t[1] + '</button>';
+      if (t[0] === 'add') return '<button class="add" data-tab="add" aria-label="Enter today"><span>' + A.IC.plus + '</span></button>';
+      var on = A.st.tab === t[0] || (t[0] === 'home' && HOME_TABS.indexOf(A.st.tab) >= 0) || (t[0] === 'reports' && MORE_TABS.indexOf(A.st.tab) >= 0);
+      return '<button data-tab="' + t[0] + '" class="c-' + t[3] + (on ? ' on' : '') + '"><span class="ic">' + A.IC[t[2]] + '</span>' + t[1] + '</button>';
     }).join('');
     U.$('#app').innerHTML =
-      '<div class="top"><div class="lockup">' + C.Logo.icon(30) + C.Logo.wordmark(20) + '</div><button class="shop acc-btn" id="acc-sw" aria-label="My accounts">⇄ ' + U.esc(s.shopName || 'My account') + ' ▾</button>' +
+      '<div class="top"><button class="biz-h" id="acc-sw" aria-label="My accounts"><span class="own">Owner</span>' + U.esc(s.shopName || 'My business') + '</button>' +
       '<button class="icon-btn bell" data-tab="notes" aria-label="Notifications">' + A.IC.bell + (A.notesCount && A.notesCount() ? '<i class="dot-n">' + A.notesCount() + '</i>' : '') + '</button><button class="icon-btn" data-tab="search" aria-label="Search">' + A.IC.search + '</button><button class="icon-btn" data-tab="more" aria-label="Settings">' + A.IC.gear + '</button></div>' +
       '<div id="main"></div><nav class="nav">' + nav + '</nav>';
     var asw = U.$('#acc-sw'); if (asw) asw.onclick = function () { if (A.accountsSheet) A.accountsSheet(); };
     U.$$('[data-tab]', U.$('#app')).forEach(function (b) {
       b.onclick = function () {
         var t = b.getAttribute('data-tab');
-        if (t === 'add') { A.V.add.open(); return; }
+        if (t === 'add') { A.plusSheet(); return; }
         A.go(t);
       };
     });
@@ -369,13 +370,13 @@
       if (U.$('#sheet').classList.contains('open')) { A.closeSheet(); return; }
       var scr = U.$('#screen-host .screen');
       if (scr && scr.querySelector('[data-x=back]')) { A.clearScreen(); return; }
-      if (!scr && A.st.tab !== 'money') { A.go(A.backTarget(), true); return; }
+      if (!scr && A.st.tab !== 'home') { A.go(A.backTarget(), true); return; }
       if (nav.depth > 0) { history.go(-nav.depth); return; } // clear leftover steps, then ask
       U.toast('Press back again to exit', 2200, 'exit');
     });
   };
-  A.MORE_SUB = ['notes', 'customers', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
-  A.backTarget = function () { return A.MORE_SUB.indexOf(A.st.tab) >= 0 && A.st.from === 'menu' ? 'menu' : 'money'; };
+  A.MORE_SUB = ['money', 'notes', 'customers', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
+  A.backTarget = function () { return A.MORE_SUB.indexOf(A.st.tab) >= 0 && A.st.from === 'menu' ? 'menu' : 'home'; };
   A.go = function (tab, silent) {
     if (tab === 'sum') A.st.sumSub = 'sum';
     if (tab === 'biz') { A.st.sumSub = 'biz'; tab = 'sum'; }   // Business now lives inside Summary
@@ -383,7 +384,7 @@
     A.st.from = prev === 'menu' ? 'menu' : null;
     A.st.tab = tab;
     try { sessionStorage.setItem('chil.last', tab); } catch (e) { /* ignore */ }
-    if (!silent && prev === 'money' && tab !== 'money') { nav.guard(); if (nav.ready) nav.push(); }
+    if (!silent && prev === 'home' && tab !== 'home') { nav.guard(); if (nav.ready) nav.push(); }
     A.shell();
     A.render(true);
   };

@@ -10,6 +10,7 @@
       var names = {}; S.D.tx.forEach(function (r) { if (r.dir === 'in') names[U.key(r.name)] = 1; });
       var nc = Object.keys(names).length;
       return '<h1 class="page-title">More</h1>' +
+        item('money', 'money', 'Messages', 'All your M-Pesa and bank messages') +
         item('customers', 'people', A.L('cust'), nc ? nc + (nc === 1 ? ' person' : ' people') + ' ranked by what they spent' : 'Ranked by what they spent') +
         item('debts', 'debt', 'Debtors and creditors', 'Debtors owe you KSh ' + U.money(d.open) + ' · you owe creditors KSh ' + U.money(c.open)) +
         item('bank', 'bank', 'Money in bank', 'Bank balances and cash taken to bank') +

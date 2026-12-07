@@ -129,7 +129,7 @@
       U.$$('[data-act]', root).forEach(function (b) {
         b.onclick = function () {
           var a = b.getAttribute('data-act'), list = A.periodList();
-          if (a === 'tagged') { st.onlyUntagged = true; st.month = 'all'; A.go('money'); }
+          if (a === 'tagged') { A.go('confirm'); }
           if (a === 'cmp') { st.cmpOpen = !st.cmpOpen; A.refresh(); }
           if (a === 'cmpprint') Ex.print(A.comparePrintHTML(), 'Chil comparison');
           if (a === 'close') A.V.more.closeShop();

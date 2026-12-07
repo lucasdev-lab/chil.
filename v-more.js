@@ -271,7 +271,7 @@
           var x = b.getAttribute('data-x');
           if (x === 'back') A.clearScreen();
           if (x === 'add') { A.clearScreen(); A.V.add.open(); }
-          if (x === 'tag') { A.clearScreen(); st.onlyUntagged = true; st.month = 'all'; A.go('money'); }
+          if (x === 'tag') { A.clearScreen(); A.go('confirm'); }
           if (x === 'debts') { A.clearScreen(); A.go('debts'); }
           if (x === 'close') {
             s.closedDate = today; S.commit('settings');
@@ -524,12 +524,12 @@
           '<button class="btn ghost block" id="rs-replace" style="color:var(--red)">Replace everything here</button><p class="hint">Deletes what is here and uses only the file. You can undo this once from Settings.</p>', function (bx) {
           U.$('#rs-merge', bx).onclick = function () {
             S.saveUndo(); var res = S.mergeAll(obj); A.closeSheet();
-            if (res.ok) { U.toast('Added ' + res.added.tx + ' money records and ' + res.added.debts + ' debt entries', 3500); A.go('money'); } else U.toast(res.message);
+            if (res.ok) { U.toast('Added ' + res.added.tx + ' money records and ' + res.added.debts + ' debt entries', 3500); A.go('home'); } else U.toast(res.message);
           };
           U.$('#rs-replace', bx).onclick = function () {
             A.confirm('Replace everything here?', 'This phone will only have what is in the file. You can undo it once from Settings.', 'Replace', function () {
               S.saveUndo(); var res = S.importAll(obj);
-              if (res.ok) { U.toast('Restored'); A.go('money'); } else U.toast(res.message);
+              if (res.ok) { U.toast('Restored'); A.go('home'); } else U.toast(res.message);
             }, true);
           };
         });
@@ -537,7 +537,7 @@
       rd.readAsText(f); fi.value = '';
     };
     var ud = U.$('#s-undo', root); if (ud) ud.onclick = function () {
-      A.confirm('Undo the last restore?', 'Chil goes back to the records you had before the restore.', 'Undo', function () { var r = S.undoRestore(); if (r.ok) { U.toast('Back to how it was'); A.go('money'); } else U.toast(r.message); });
+      A.confirm('Undo the last restore?', 'Chil goes back to the records you had before the restore.', 'Undo', function () { var r = S.undoRestore(); if (r.ok) { U.toast('Back to how it was'); A.go('home'); } else U.toast(r.message); });
     };
     U.$('#s-wipe', root).onclick = function () {
       A.confirm('Erase everything?', 'All records, debts, business rows and settings on this phone will be deleted. Save a backup first if you want to keep them. Your activation stays.', 'Erase all', function () {

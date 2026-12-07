@@ -1,7 +1,7 @@
 /* Chil: new version notice. Checks the published config.js now and then (needs internet) and tells the user when a newer version exists. */
 (function () {
   var C = window.Chil, U = C.U, S = C.Store, A = C.A, CFG = window.CHIL_CONFIG;
-  C.BUILD = '1.0.16';   // the version of the code that is running right now
+  C.BUILD = '2.0.1';   // the version of the code that is running right now
   // old-style Android app: the website files are inside the APK. New-style: the app opens the website, so it updates like the website.
   var siteHost = ''; try { siteHost = new URL(CFG.SITE_URL || 'http://x').hostname; } catch (e) { siteHost = ''; }
   C.REMOTE = !!window.ChilApp && location.hostname === siteHost;   // the Android app opened from the website
@@ -30,7 +30,7 @@
       var latest = m[1];
       A.st.newVer = cmp(latest, C.BUILD) > 0 ? latest : null;
       if (manual) U.toast(A.st.newVer ? 'New version ' + latest + ' is ready' : 'You have the latest version', 3000);
-      if (A.st.newVer && A.st.tab === 'money' && !U.$('#sheet.open') && !U.$('#screen-host .screen')) A.refresh();
+      if (A.st.newVer && A.st.tab === 'home' && !U.$('#sheet.open') && !U.$('#screen-host .screen')) A.refresh();
       return latest;
     }).catch(function () { if (manual) U.toast('No internet. Try again when you are online.', 3500); return null; });
   };

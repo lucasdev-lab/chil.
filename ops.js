@@ -1,0 +1,143 @@
+/* Chil Business: the daily-operations data and the sums. No screens here. */
+(function () {
+  var C = window.Chil, U = C.U, S = C.Store;
+  var O = C.Ops = {};
+
+  O.EXP_CATS = ['Rent', 'Wages', 'Transport', 'Electricity', 'Airtime', 'Licences', 'Other'];
+  O.fresh = function () { return { v: 1, days: {}, exp: [], items: [], moves: [], closes: {} }; };
+  O.clean = function (o) {
+    var out = O.fresh();
+    if (!o || typeof o !== 'object') return out;
+    if (o.days && typeof o.days === 'object') Object.keys(o.days).forEach(function (d) {
+      var x = o.days[d]; if (x && Array.isArray(x.sales)) out.days[d] = { sales: x.sales.filter(function (s) { return s && s.id && s.amount > 0; }) };
+    });
+    ['exp', 'items', 'moves'].forEach(function (k) { if (Array.isArray(o[k])) out[k] = o[k].filter(function (x) { return x && x.id; }); });
+    if (o.closes && typeof o.closes === 'object') out.closes = o.closes;
+    return out;
+  };
+  function D() { return S.D.ops; }
+  function inR(d, a, b) { return d >= a && d <= b; }
+  O.today = U.todayISO;
+
+  /* ----- entering things ----- */
+  O.addSale = function (kind, amount, name, date) {
+    date = date || U.todayISO();
+    var d = D().days[date] = D().days[date] || { sales: [] };
+    var s = { id: U.uid(), kind: kind, amount: U.round2(amount), name: name || '', at: Date.now() };
+    d.sales.push(s);
+    if (kind === 'credit') {
+      var debt = { id: U.uid(), kind: 'owed', name: name || 'Customer', desc: 'Credit sale', amount: s.amount, date: date, due: '', payments: [], src: 'sale', sale: s.id };
+      S.D.debts.push(debt); S.commit('debts');
+    }
+    S.commit('ops'); return s;
+  };
+  O.addExpense = function (cat, amount, note, date) {
+    var e = { id: U.uid(), date: date || U.todayISO(), amount: U.round2(amount), cat: cat, paid: 'cash', note: note || '' };
+    D().exp.push(e); S.commit('ops'); return e;
+  };
+  O.removeEntry = function (type, id) {
+    var o = D();
+    if (type === 'sale') {
+      Object.keys(o.days).forEach(function (d) { o.days[d].sales = o.days[d].sales.filter(function (s) { return s.id !== id; }); });
+      S.D.debts = S.D.debts.filter(function (x) { return !(x.src === 'sale' && x.sale === id && !(x.payments || []).length); }); S.commit('debts');
+    } else if (type === 'exp') o.exp = o.exp.filter(function (x) { return x.id !== id; });
+    else if (type === 'move') {
+      var m = o.moves.filter(function (x) { return x.id === id; })[0]; if (!m) return;
+      var it = O.item(m.item); if (it) { if (m.type === 'in') it.qty -= m.qty; else it.qty += m.qty; }
+      o.moves = o.moves.filter(function (x) { return x.id !== id; });
+    }
+    S.commit('ops');
+  };
+
+  /* ----- stock ----- */
+  O.item = function (id) { return D().items.filter(function (x) { return x.id === id; })[0]; };
+  O.addItem = function (name, unit) { var it = { id: U.uid(), name: name, unit: unit || '', qty: 0, avg: 0 }; D().items.push(it); S.commit('ops'); return it; };
+  O.restock = function (id, qty, cost, paid, supplier) {
+    var it = O.item(id); if (!it) return null;
+    var tot = it.qty * it.avg + cost; it.qty = U.round2(it.qty + qty); it.avg = it.qty > 0 ? tot / it.qty : 0;
+    var m = { id: U.uid(), date: U.todayISO(), item: id, type: 'in', qty: qty, cost: U.round2(cost), paid: paid, supplier: supplier || '', ts: Date.now() };
+    D().moves.push(m);
+    if (paid === 'credit') { S.D.debts.push({ id: U.uid(), kind: 'owe', name: supplier || 'Supplier', desc: 'Stock: ' + it.name, amount: U.round2(cost), date: m.date, due: '', payments: [], src: 'restock', move: m.id }); S.commit('debts'); }
+    S.commit('ops'); return m;
+  };
+  O.takeOut = function (id, qty, why) {
+    var it = O.item(id); if (!it) return null;
+    var m = { id: U.uid(), date: U.todayISO(), item: id, type: why, qty: qty, cost: U.round2(qty * it.avg), unit: it.avg, ts: Date.now() };
+    it.qty = Math.max(0, U.round2(it.qty - qty)); D().moves.push(m); S.commit('ops'); return m;
+  };
+  O.stockValue = function () { return U.round2(D().items.reduce(function (t, i) { return t + i.qty * i.avg; }, 0)); };
+
+  /* ----- money in the tills ----- */
+  O.lastClose = function () { var ks = Object.keys(D().closes).sort(); return ks.length ? ks[ks.length - 1] : null; };
+  O.cashMoves = function (a, b) {   // net change in cash drawer between two dates (inclusive)
+    var t = 0;
+    Object.keys(D().days).forEach(function (d) { if (inR(d, a, b)) D().days[d].sales.forEach(function (s) { if (s.kind === 'cash') t += s.amount; }); });
+    D().exp.forEach(function (e) { if (inR(e.date, a, b)) t -= e.amount; });
+    D().moves.forEach(function (m) { if (m.type === 'in' && m.paid === 'cash' && inR(m.date, a, b)) t -= m.cost; });
+    return U.round2(t);
+  };
+  O.cashNow = function () {
+    var lc = O.lastClose(), base = lc ? D().closes[lc].counted : 0;
+    return U.round2(base + O.cashMoves(lc ? U.addDays(lc, 1) : '0000-00-00', '9999-12-31'));
+  };
+  O.cashExpected = function (date) {
+    var prev = Object.keys(D().closes).sort().filter(function (d) { return d < date; }).pop();
+    return U.round2((prev ? D().closes[prev].counted : 0) + O.cashMoves(prev ? U.addDays(prev, 1) : '0000-00-00', date));
+  };
+  function latest(test, field) {
+    var best = null; S.D.tx.forEach(function (r) { if (!r.bank && r[field] != null && test(r) && (!best || (r.ts || '') > (best.ts || ''))) best = r; });
+    return best ? best[field] : null;
+  }
+  O.mpesaBal = function () { return latest(function (r) { return r.account === 'M-PESA' || r.account === 'Both'; }, 'balance'); };
+  O.pochiBal = function () { var a = latest(function (r) { return r.account === 'Pochi'; }, 'balance'), b = latest(function (r) { return r.pochiBal != null; }, 'pochiBal'); return a == null ? b : b == null ? a : (function () { var ta = '', tb = ''; S.D.tx.forEach(function (r) { if (r.account === 'Pochi' && r.balance === a) ta = r.ts || ta; if (r.pochiBal === b) tb = r.ts || tb; }); return ta >= tb ? a : b; })(); };
+  O.shwariBal = function () { return latest(function () { return true; }, 'shwariBal'); };
+  O.bankBal = function () {
+    var cb = S.D.cash.bankBal || {}, ks = Object.keys(cb), t = 0, any = false;
+    ks.forEach(function (k) { t += cb[k]; any = true; });
+    var seen = {};
+    S.D.tx.filter(function (r) { return r.bank && r.balance != null && !(r.account in cb); }).sort(function (a, b) { return (b.ts || '') < (a.ts || '') ? -1 : 1; }).forEach(function (r) { if (!seen[r.account]) { seen[r.account] = 1; t += r.balance; any = true; } });
+    return any ? U.round2(t) : null;
+  };
+
+  /* ----- messages waiting for the owner ----- */
+  O.needsConfirm = function (r) { return !!r && (r.dir === 'in' || r.dir === 'out') && !r.conf && !r.xfer; };
+  O.pending = function (date) { return S.D.tx.filter(function (r) { return O.needsConfirm(r) && (!date || r.date === date); }); };
+  O.confirm = function (r, conf, tag) {
+    r.conf = conf; if (tag) r.tag = tag; else if (conf === 'sale') r.tag = 'Sales';
+    r.bucket = conf === 'sale' || conf === 'expense' || conf === 'stock' ? 'business' : (conf === 'home' ? 'personal' : r.bucket);
+    delete r.auto;
+    if (conf === 'own') { S.D.rules['own|' + U.key(r.name)] = { own: true }; S.commit('rules'); C.A.setTransfer(r, true); }
+    if (conf === 'debt' && r.dir === 'in') {
+      var k = U.key(r.name), d = S.D.debts.filter(function (x) { return x.kind === 'owed' && U.key(x.name) === k && C.A.debtInfo(x).key !== 'paid'; })[0];
+      if (d) { d.payments = d.payments || []; d.payments.push({ id: U.uid(), date: r.date, amount: Math.min(r.amount, C.A.debtInfo(d).bal), code: r.code }); S.commit('debts'); }
+    }
+    S.commit('tx');
+  };
+  O.undoConfirm = function (r) { if (r.xfer) C.A.setTransfer(r, false); delete r.conf; S.commit('tx'); };
+
+  /* ----- the sums (any date range) ----- */
+  O.range = function (a, b) {
+    var o = D(), R = { sales: 0, cashSales: 0, creditSales: 0, phoneSales: 0, cogs: 0, loss: 0, home: 0, exp: 0, bought: 0, cats: {}, n: 0 };
+    Object.keys(o.days).forEach(function (d) { if (inR(d, a, b)) o.days[d].sales.forEach(function (s) { R.sales += s.amount; if (s.kind === 'credit') R.creditSales += s.amount; else R.cashSales += s.amount; }); });
+    S.D.tx.forEach(function (r) {
+      if (!inR(r.date, a, b) || !r.conf) return;
+      if (r.conf === 'sale' && r.dir === 'in') { R.sales += r.amount; R.phoneSales += r.amount; }
+      else if (r.conf === 'expense' && r.dir === 'out') { var c = r.tag || 'Other'; R.exp += r.amount; R.cats[c] = (R.cats[c] || 0) + r.amount; }
+    });
+    o.exp.forEach(function (e) { if (inR(e.date, a, b)) { R.exp += e.amount; R.cats[e.cat] = (R.cats[e.cat] || 0) + e.amount; } });
+    o.moves.forEach(function (m) {
+      if (!inR(m.date, a, b)) return;
+      if (m.type === 'finished') R.cogs += m.cost; else if (m.type === 'damaged') R.loss += m.cost; else if (m.type === 'home') R.home += m.cost; else if (m.type === 'in') R.bought += m.cost;
+    });
+    ['sales', 'cashSales', 'creditSales', 'phoneSales', 'cogs', 'loss', 'home', 'exp', 'bought'].forEach(function (k) { R[k] = U.round2(R[k]); });
+    R.gross = U.round2(R.sales - R.cogs); R.profit = U.round2(R.sales - R.cogs - R.loss - R.exp);
+    return R;
+  };
+  O.monthRange = function (key) { var p = key.split('-'); var last = new Date(+p[0], +p[1], 0).getDate(); return [key + '-01', key + '-' + U.pad(last)]; };
+  O.month = function (key) { var r = O.monthRange(key); return O.range(r[0], r[1]); };
+  O.prevMonth = function (key) { var p = key.split('-').map(Number); var d = new Date(p[0], p[1] - 2, 1); return d.getFullYear() + '-' + U.pad(d.getMonth() + 1); };
+  O.day = function (d) { return O.range(d, d); };
+  O.owedToMe = function () { return C.A.debtTotals('owed').open; };
+  O.iOwe = function () { return C.A.debtTotals('owe').open; };
+  O.hasData = function () { var o = D(); return o.items.length || o.exp.length || Object.keys(o.days).length; };
+})();

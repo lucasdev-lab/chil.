@@ -363,7 +363,7 @@
             A.closeSheet();
             if (A.fairUse) A.fairUse(ms.added.length);
             U.toast(ms.added.length + ' added' + (n ? ', ' + n + ' tagged by your rules' : ''), 3400);
-            st.tab = 'money'; st.onlyUntagged = false; A.go('money');
+            st.onlyUntagged = false; A.go('confirm');
           };
         });
       }

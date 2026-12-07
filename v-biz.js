@@ -96,7 +96,7 @@
   function mpesaBalanceAt(date) {
     var bal = { 'M-PESA': null, Pochi: null };
     S.D.tx.filter(function (r) { return r.date <= date; }).sort(function (a, b) { return a.ts < b.ts ? -1 : 1; }).forEach(function (r) {
-      if (r.account === 'Both') { if (r.balance != null) bal['M-PESA'] = r.balance; if (r.pochiBal != null) bal.Pochi = r.pochiBal; }
+      if (r.account === 'Both') { if (r.balance != null) bal['M-PESA'] = r.balance; if (r.pochiBal != null) bal.Pochi = r.pochiBal; if (r.shwariBal != null) bal['M-Shwari'] = r.shwariBal; }
       else if (r.balance != null && bal[r.account] !== undefined) bal[r.account] = r.balance;
     });
     var has = bal['M-PESA'] != null || bal.Pochi != null;

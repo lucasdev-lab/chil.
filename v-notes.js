@@ -34,7 +34,7 @@
       var list = (j && j.notices || []).filter(function (x) { return x && x.id && x.title; }).slice(0, 20)
         .map(function (x) { return { id: String(x.id), title: String(x.title).slice(0, 80), body: String(x.body || '').slice(0, 400), date: String(x.date || '') }; });
       jset(KN, list);
-      if (A.st.tab === 'money' || A.st.tab === 'notes') { A.shell(); if (A.st.tab === 'notes') A.refresh(); }
+      if (A.st.tab === 'home' || A.st.tab === 'notes') { A.shell(); if (A.st.tab === 'notes') A.refresh(); }
     }).catch(function () { /* offline: keep what is saved */ });
   };
 
@@ -45,8 +45,8 @@
       if (tl.length) {
         any = true;
         var sh = tl.slice().sort(function (a, b) { return a.ts < b.ts ? 1 : -1; }).slice(0, 25);
-        h += '<div class="note new"><span class="nb">' + A.IC.bell + '</span><div class="grow"><b>' + tl.length + (tl.length === 1 ? ' record is' : ' records are') + ' waiting for a category</b>' +
-          '<p>Money you received is already counted as Business and money you sent as Personal. Just say what each one was for. It takes a minute.</p></div></div>';
+        h += '<div class="note new"><span class="nb">' + A.IC.bell + '</span><div class="grow"><b>' + tl.length + (tl.length === 1 ? ' payment is' : ' payments are') + ' waiting for you to confirm</b>' +
+          '<p>Chil never counts a payment as business on its own. Tell it what each one was. It takes a minute.</p></div></div>';
         h += sh.map(function (r) {
           return '<button class="list-item" data-tag="' + r.code + '" style="width:100%;text-align:left"><div class="grow"><b>' + U.esc(r.name) + '</b><small>' + U.fmtDayYear(r.date) + ' · ' + (r.dir === 'in' ? 'received' : 'sent') + '</small></div><b class="num ' + (r.dir === 'in' ? 'pos' : 'neg') + '">' + (r.dir === 'in' ? '+' : '−') + U.money2(r.amount) + '</b></button>';
         }).join('');

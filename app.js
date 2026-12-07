@@ -17,9 +17,9 @@
     A.clearScreen();
     U.$('#app').classList.remove('hide');
     A.nav.start();
-    var last = 'money';
-    try { last = sessionStorage.getItem('chil.last') || 'money'; } catch (e) { /* ignore */ }
-    if (!A.V[last] || last === 'add') last = 'money';
+    var last = 'home';
+    try { last = sessionStorage.getItem('chil.last') || 'home'; } catch (e) { /* ignore */ }
+    if (!A.V[last] || last === 'add') last = 'home';
     A.go(last, true);
   }
 
@@ -67,7 +67,7 @@
 
   // Keep the "closing time" banner fresh while the app is open.
   setInterval(subWatch, 60000);
-  setInterval(function () { if (A.st.tab === 'money' && !document.hidden && !U.$('#sheet.open')) { var m = U.$('#main'); if (m && !U.$('#screen-host .screen')) A.refresh(); } }, 60000);
+  setInterval(function () { if (A.st.tab === 'home' && !document.hidden && !U.$('#sheet.open')) { var m = U.$('#main'); if (m && !U.$('#screen-host .screen')) A.refresh(); } }, 60000);
 
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && (!window.ChilApp || C.REMOTE)) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { /* offline use is optional */ }); });

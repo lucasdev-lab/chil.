@@ -1,7 +1,7 @@
 /* Chil storage: everything lives on this phone, in localStorage. */
 (function () {
   var C = window.Chil;
-  var KEYS = { settings: 'settings', tx: 'tx', rules: 'rules', biz: 'biz', debts: 'debts', cash: 'cash', personal: 'personal' };
+  var KEYS = { settings: 'settings', tx: 'tx', rules: 'rules', biz: 'biz', debts: 'debts', cash: 'cash', personal: 'personal', ops: 'ops' };
   // Accounts (profiles). The first account keeps the old key names, so nothing changes for existing users.
   var PROF_KEY = 'chil.profiles', active = 'p1';
   function keyOf(k, id) { id = id || active; return id === 'p1' ? 'chil.' + KEYS[k] : 'chil.' + id + '.' + KEYS[k]; }
@@ -17,7 +17,7 @@
     setupDone: false, lastBackup: null, customTags: [],
     closedDate: null, greetedDate: null, lastImportAt: null, installedAt: null, backupSnoozeUntil: null, v2: false, v3: false, hidden: [], mode: 'business', members: [], pledges: [], chama: null, savings: null
   };
-  var D = { settings: null, tx: [], rules: {}, biz: { capital: null, rows: [], stockSnaps: [], equip: [], mpesaBal: null }, debts: [], personal: [], cash: { days: {}, used: [], banked: [], bankBal: {}, v4: true } };
+  var D = { settings: null, tx: [], rules: {}, biz: { capital: null, rows: [], stockSnaps: [], equip: [], mpesaBal: null }, debts: [], personal: [], cash: { days: {}, used: [], banked: [], bankBal: {}, v4: true }, ops: null };
   var warned = false;
 
   function read(k, def) {
@@ -127,6 +127,7 @@
       D.debts = read('debts', []);
       D.personal = cleanPersonal(read('personal', []));
       D.cash = cleanCash(read('cash', null));
+      D.ops = C.Ops.clean(read('ops', null));
       migrate();
       migrate3();
       try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* optional */ }
@@ -140,7 +141,7 @@
     exportAll: function () {
       return {
         app: 'chil', version: 1, source: window.ChilApp ? 'app' : 'web', exportedAt: new Date().toISOString(), account: (Store.profiles().list.filter(function (x) { return x.id === active; })[0] || {}).name,
-        settings: D.settings, tx: D.tx, rules: D.rules, biz: D.biz, debts: D.debts, cash: D.cash, personal: D.personal
+        settings: D.settings, tx: D.tx, rules: D.rules, biz: D.biz, debts: D.debts, cash: D.cash, personal: D.personal, ops: D.ops
       };
     },
     // Returns {ok, message, counts}. mode: 'replace' only (simple and predictable).
@@ -155,6 +156,7 @@
       D.debts = obj.debts;
       D.cash = cleanCash(obj.cash);
       D.personal = cleanPersonal(obj.personal);
+      D.ops = C.Ops.clean(obj.ops);
       migrate();
       migrate3();
       Store.commit();
@@ -191,6 +193,12 @@
       Object.keys(oc.days).forEach(function (d) { if (!D.cash.days[d]) D.cash.days[d] = oc.days[d]; });
       D.cash.used = union(D.cash.used, oc.used, key, 'other'); D.cash.banked = union(D.cash.banked, oc.banked, key, 'other');
       Object.keys(oc.bankBal || {}).forEach(function (k) { if (!(k in D.cash.bankBal)) D.cash.bankBal[k] = oc.bankBal[k]; });
+      var oo = C.Ops.clean(obj.ops);
+      oo.exp.forEach(function (x) { if (!D.ops.exp.some(function (y) { return y.id === x.id; })) { D.ops.exp.push(x); add.other++; } });
+      oo.items.forEach(function (x) { if (!D.ops.items.some(function (y) { return y.id === x.id; })) { D.ops.items.push(x); add.other++; } });
+      oo.moves.forEach(function (x) { if (!D.ops.moves.some(function (y) { return y.id === x.id; })) { D.ops.moves.push(x); add.other++; } });
+      Object.keys(oo.days).forEach(function (d) { var m = D.ops.days[d] = D.ops.days[d] || { sales: [] }; oo.days[d].sales.forEach(function (x) { if (!m.sales.some(function (y) { return y.id === x.id; })) { m.sales.push(x); add.other++; } }); });
+      Object.keys(oo.closes).forEach(function (d) { if (!D.ops.closes[d]) D.ops.closes[d] = oo.closes[d]; });
       D.tx.sort(function (a, b) { return (a.ts || '') < (b.ts || '') ? 1 : (a.ts || '') > (b.ts || '') ? -1 : 0; });
       migrate(); migrate3(); Store.commit();
       return { ok: true, added: add };

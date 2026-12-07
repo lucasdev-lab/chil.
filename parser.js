@@ -58,6 +58,14 @@
         return { code: m[1], dir: 'own', amount: num(m[2]), fee: 0, name: 'Pochi to M-PESA',
           account: 'Both', balance: num(m[6]), pochiBal: num(m[5]), bucket: null, tag: null, date: w.date, time: w.time, ts: w.ts };
       } },
+    // M-Shwari: money moved between M-PESA and the M-Shwari savings account (your own money)
+    { kind: 'own-transfer', verified: true,
+      re: new RegExp('^' + CODE + CONF + 'Ksh\\s?' + AMT + ' transferred (to|from) M-?Shwari account on ' + DATE + ' at ' + TIME + '\\s*\\.*\\s*M-PESA balance is Ksh\\s?' + AMT + '\\s*\\.*\\s*New M-?Shwari (?:saving|savings)? ?account balance is Ksh\\s?' + AMT + '(?:\\.?\\s*Transaction cost,? Ksh\\.?\\s?' + AMT + ')?', 'i'),
+      build: function (m) {
+        var w = when(m[4], m[5]), to = /^to$/i.test(m[3]);
+        return { code: m[1], dir: 'own', amount: num(m[2]), fee: m[8] ? num(m[8]) : 0, name: to ? 'M-PESA to M-Shwari' : 'M-Shwari to M-PESA',
+          account: 'Both', balance: num(m[6]), shwariBal: num(m[7]), bucket: null, tag: null, date: w.date, time: w.time, ts: w.ts };
+      } },
     // Till and shop payments: "Ksh100.00 paid to NAME. on ..." (from M-PESA or Pochi)
     { kind: 'paid', verified: true,
       re: new RegExp('^' + CODE + CONF + 'Ksh' + AMT + ' paid to (.+?)\\.?\\s+on ' + DATE + ' at ' + TIME + '\\s*\\.*\\s*New (Pochi|M-PESA) balance is Ksh' + AMT + '\\.?\\s*Transaction cost, Ksh' + AMT, 'i'),
