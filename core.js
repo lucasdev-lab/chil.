@@ -330,18 +330,21 @@
 
   /* ---------- rendering ---------- */
   var NAV = [['home', 'Home', 'home', 't'], ['stock', 'Stock', 'stock', 'a'], ['add', 'Add', 'plus'], ['customers', 'People', 'people', 'b'], ['reports', 'Reports', 'reports', 'v']];
+  var NAV_G = [['money', 'Records', 'home', 't'], ['biz', 'Group', 'people', 'b'], ['add', 'Add', 'plus'], ['debts', 'Debts', 'stock', 'a'], ['menu', 'More', 'reports', 'v']];
   var HOME_TABS = ['home', 'confirm', 'today', 'notes'];
   var MORE_TABS = ['menu', 'money', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
 
   A.shell = function () {
     var s = S.D.settings;
-    var nav = NAV.map(function (t) {
+    var grp = A.mode && A.mode() !== 'business';
+    document.body.setAttribute('data-mode', grp ? A.mode() : 'business');
+    var nav = (grp ? NAV_G : NAV).map(function (t) {
       if (t[0] === 'add') return '<button class="add" data-tab="add" aria-label="Enter today"><span>' + A.IC.plus + '</span></button>';
-      var on = A.st.tab === t[0] || (t[0] === 'home' && HOME_TABS.indexOf(A.st.tab) >= 0) || (t[0] === 'reports' && MORE_TABS.indexOf(A.st.tab) >= 0);
+      var on = A.st.tab === t[0] || (t[0] === 'biz' && A.st.tab === 'sum' && A.st.sumSub === 'biz') || (t[0] === 'menu' && MORE_TABS.indexOf(A.st.tab) >= 0 && A.st.tab !== 'money' && A.st.tab !== 'debts') || (t[0] === 'home' && HOME_TABS.indexOf(A.st.tab) >= 0) || (t[0] === 'reports' && MORE_TABS.indexOf(A.st.tab) >= 0);
       return '<button data-tab="' + t[0] + '" class="c-' + t[3] + (on ? ' on' : '') + '"><span class="ic">' + A.IC[t[2]] + '</span>' + t[1] + '</button>';
     }).join('');
     U.$('#app').innerHTML =
-      '<div class="top"><button class="biz-h" id="acc-sw" aria-label="My accounts"><span class="own">Owner</span>' + U.esc(s.shopName || 'My business') + '</button>' +
+      '<div class="top"><button class="biz-h" id="acc-sw" aria-label="My accounts"><span class="own">' + (grp ? (A.mode() === 'chama' ? 'Merry-go-round' : 'Savings group') : 'Owner') + '</span>' + U.esc(s.shopName || 'My business') + '</button>' +
       '<button class="icon-btn bell" data-tab="notes" aria-label="Notifications">' + A.IC.bell + (A.notesCount && A.notesCount() ? '<i class="dot-n">' + A.notesCount() + '</i>' : '') + '</button><button class="icon-btn" data-tab="search" aria-label="Search">' + A.IC.search + '</button><button class="icon-btn" data-tab="more" aria-label="Settings">' + A.IC.gear + '</button></div>' +
       '<div id="main"></div><nav class="nav">' + nav + '</nav>';
     var asw = U.$('#acc-sw'); if (asw) asw.onclick = function () { if (A.accountsSheet) A.accountsSheet(); };
@@ -380,6 +383,7 @@
   A.go = function (tab, silent) {
     if (tab === 'sum') A.st.sumSub = 'sum';
     if (tab === 'biz') { A.st.sumSub = 'biz'; tab = 'sum'; }   // Business now lives inside Summary
+    if (tab === 'home' && A.mode && A.mode() !== 'business') tab = 'money';
     var prev = A.st.tab;
     A.st.from = prev === 'menu' ? 'menu' : null;
     A.st.tab = tab;

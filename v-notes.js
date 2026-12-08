@@ -18,6 +18,14 @@
     return n;
   };
 
+  // refresh the red dot on the bell without redrawing the page
+  A.updateBell = function () {
+    var b = document.querySelector('.bell'); if (!b) return;
+    var d = b.querySelector('.dot-n'), n = A.notesCount();
+    if (d) d.parentNode.removeChild(d);
+    if (n) { var i = document.createElement('i'); i.className = 'dot-n'; i.textContent = n; b.appendChild(i); }
+  };
+
   // the seller can publish messages by editing notices.json on GitHub
   function noticesUrl() {
     var sc = document.querySelector('script[src*="config.js"]'), rel = sc ? sc.getAttribute('src').split('?')[0] : 'js/config.js';
@@ -65,6 +73,7 @@
     },
     mount: function (root) {
       notices().forEach(function (x) { markRead(x.id); });
+      A.updateBell();
       U.$$('[data-tag]', root).forEach(function (b) { b.onclick = function () { A.tagSheet(b.getAttribute('data-tag')); }; });
       var u = U.$('[data-n=upd]', root); if (u) u.onclick = function () { A.doUpdate(); };
       var k = U.$('[data-n=bk]', root); if (k) k.onclick = function () { A.doBackup(function () { A.refresh(); }); };

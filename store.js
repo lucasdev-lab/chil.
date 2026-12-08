@@ -195,6 +195,7 @@
       Object.keys(oc.bankBal || {}).forEach(function (k) { if (!(k in D.cash.bankBal)) D.cash.bankBal[k] = oc.bankBal[k]; });
       var oo = C.Ops.clean(obj.ops);
       oo.exp.forEach(function (x) { if (!D.ops.exp.some(function (y) { return y.id === x.id; })) { D.ops.exp.push(x); add.other++; } });
+      oo.own.forEach(function (x) { if (!D.ops.own.some(function (y) { return y.id === x.id; })) { D.ops.own.push(x); add.other++; } });
       oo.items.forEach(function (x) { if (!D.ops.items.some(function (y) { return y.id === x.id; })) { D.ops.items.push(x); add.other++; } });
       oo.moves.forEach(function (x) { if (!D.ops.moves.some(function (y) { return y.id === x.id; })) { D.ops.moves.push(x); add.other++; } });
       Object.keys(oo.days).forEach(function (d) { var m = D.ops.days[d] = D.ops.days[d] || { sales: [] }; oo.days[d].sales.forEach(function (x) { if (!m.sales.some(function (y) { return y.id === x.id; })) { m.sales.push(x); add.other++; } }); });
