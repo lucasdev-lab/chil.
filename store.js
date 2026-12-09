@@ -98,8 +98,42 @@
     write('biz', D.biz); write('settings', D.settings);
   }
 
+  function uniqBy(a, b, keyf) { var seen = {}, out = []; a.concat(b).forEach(function (x) { var k = keyf(x); if (k == null || !seen[k]) { if (k != null) seen[k] = 1; out.push(x); } }); return out; }
+  function mergeKeyRaw(key, localRaw, remoteRaw) {
+    var L, R; try { L = JSON.parse(localRaw); R = JSON.parse(remoteRaw); } catch (e) { return null; }
+    if (key === 'tx' && Array.isArray(L) && Array.isArray(R)) {
+      var rm = {}; R.forEach(function (r) { rm[r.code + '|' + r.sim] = r; });
+      L.forEach(function (r) { var o = rm[r.code + '|' + r.sim]; if (o && !r.conf && o.conf) { ['conf', 'tag', 'bucket', 'xfer', 'dir', 'kind', 'dir0', 'kind0'].forEach(function (f) { if (o[f] !== undefined) r[f] = o[f]; }); } });
+      var out = uniqBy(L, R, function (r) { return r.code ? r.code + '|' + r.sim : r.date + '|' + r.time + '|' + r.amount + '|' + r.dir + '|' + r.name; });
+      return JSON.stringify(out);
+    }
+    if (key === 'debts' && Array.isArray(L) && Array.isArray(R)) {
+      var rd = {}; R.forEach(function (d) { rd[d.id] = d; });
+      L.forEach(function (d) { var o = rd[d.id]; if (o) d.payments = uniqBy(d.payments || [], o.payments || [], function (p) { return p.id; }); });
+      return JSON.stringify(uniqBy(L, R, function (d) { return d.id; }));
+    }
+    if (key === 'ops' && L && R) {
+      var m = C.Ops.clean(L), r2 = C.Ops.clean(R);
+      ['exp', 'moves', 'own'].forEach(function (k) { m[k] = uniqBy(m[k], r2[k], function (x) { return x.id; }); });
+      var im = {}; m.items.forEach(function (i) { im[i.id] = i; }); r2.items.forEach(function (i) { if (!im[i.id]) m.items.push(i); });
+      Object.keys(r2.days).forEach(function (d) { var x = m.days[d] = m.days[d] || { sales: [] }; x.sales = uniqBy(x.sales, r2.days[d].sales, function (s) { return s.id; }); });
+      Object.keys(r2.closes).forEach(function (d) { if (!m.closes[d]) m.closes[d] = r2.closes[d]; });
+      // stock counts are whatever the entries add up to
+      m.items.forEach(function (it) {
+        var q = 0, a = 0; m.moves.filter(function (v) { return v.item === it.id; }).sort(function (x, y) { return (x.ts || 0) - (y.ts || 0); }).forEach(function (v) {
+          if (v.type === 'in') { var t = q * a + v.cost; q += v.qty; a = q > 0 ? t / q : 0; } else if (v.type === 'fix') { q += v.qty; if (v.avg != null) a = v.avg; } else q -= v.qty; if (q < 0) q = 0;
+        });
+        it.qty = Math.round(q * 100) / 100; it.avg = a;
+      });
+      return JSON.stringify(m);
+    }
+    if (key === 'rules' && L && R && !Array.isArray(L)) { var o2 = {}; Object.keys(R).forEach(function (k) { o2[k] = R[k]; }); Object.keys(L).forEach(function (k) { o2[k] = L[k]; }); return JSON.stringify(o2); }
+    return null;   // other keys: newest copy wins
+  }
+
   var Store = {
     D: D,
+    mergeKeyRaw: mergeKeyRaw,
     init: function () {
       var reg = readReg();
       if (!reg) {
@@ -193,6 +227,8 @@
       Object.keys(oc.days).forEach(function (d) { if (!D.cash.days[d]) D.cash.days[d] = oc.days[d]; });
       D.cash.used = union(D.cash.used, oc.used, key, 'other'); D.cash.banked = union(D.cash.banked, oc.banked, key, 'other');
       Object.keys(oc.bankBal || {}).forEach(function (k) { if (!(k in D.cash.bankBal)) D.cash.bankBal[k] = oc.bankBal[k]; });
+      var bm = {}; (obj.tx || []).forEach(function (r) { bm[r.code + '|' + r.sim] = r; });
+      D.tx.forEach(function (r) { var o = bm[r.code + '|' + r.sim]; if (o && !r.conf && o.conf) { ['conf', 'tag', 'bucket', 'xfer', 'dir', 'kind', 'dir0', 'kind0'].forEach(function (f) { if (o[f] !== undefined) r[f] = o[f]; }); } });
       var oo = C.Ops.clean(obj.ops);
       oo.exp.forEach(function (x) { if (!D.ops.exp.some(function (y) { return y.id === x.id; })) { D.ops.exp.push(x); add.other++; } });
       oo.own.forEach(function (x) { if (!D.ops.own.some(function (y) { return y.id === x.id; })) { D.ops.own.push(x); add.other++; } });
@@ -200,6 +236,7 @@
       oo.moves.forEach(function (x) { if (!D.ops.moves.some(function (y) { return y.id === x.id; })) { D.ops.moves.push(x); add.other++; } });
       Object.keys(oo.days).forEach(function (d) { var m = D.ops.days[d] = D.ops.days[d] || { sales: [] }; oo.days[d].sales.forEach(function (x) { if (!m.sales.some(function (y) { return y.id === x.id; })) { m.sales.push(x); add.other++; } }); });
       Object.keys(oo.closes).forEach(function (d) { if (!D.ops.closes[d]) D.ops.closes[d] = oo.closes[d]; });
+      C.Ops.recompute();
       D.tx.sort(function (a, b) { return (a.ts || '') < (b.ts || '') ? 1 : (a.ts || '') > (b.ts || '') ? -1 : 0; });
       migrate(); migrate3(); Store.commit();
       return { ok: true, added: add };
@@ -221,6 +258,18 @@
       ns.mode = type; ns.shopName = name; ns.setupDone = type !== 'business'; if (type !== 'business') { ns.installedAt = new Date().toISOString(); }
       try { localStorage.setItem(keyOf('settings', id), JSON.stringify(ns)); } catch (e) { return null; }
       r.list.push({ id: id, name: name, type: type }); writeReg(r); return id;
+    },
+    team: function () { var r = readReg(); var t = r && r.team; return t && typeof t === 'object' ? { ownerPin: t.ownerPin || null, staff: Array.isArray(t.staff) ? t.staff : [], pausedShops: Array.isArray(t.pausedShops) ? t.pausedShops : [] } : { ownerPin: null, staff: [] }; },
+    setTeam: function (t) { var r = readReg(); if (!r) return; r.team = { ownerPin: t.ownerPin || null, staff: t.staff || [], pausedShops: t.pausedShops || [] }; writeReg(r); },
+    // Look at another shop's records for a moment (for the "all shops" view), then put everything back.
+    peek: function (id, fn) {
+      var sa = active, sv = {}; Object.keys(KEYS).forEach(function (k) { sv[k] = D[k]; });
+      try {
+        active = id;
+        D.settings = mergeSettings(read('settings', {})); D.tx = read('tx', []); D.rules = read('rules', {}); D.debts = read('debts', []);
+        D.cash = cleanCash(read('cash', null)); D.ops = C.Ops.clean(read('ops', null));
+        return fn();
+      } finally { active = sa; Object.keys(sv).forEach(function (k) { D[k] = sv[k]; }); }
     },
     switchTo: function (id) { var r = readReg(); if (!r || !r.list.some(function (x) { return x.id === id; })) return false; r.active = id; writeReg(r); return true; },
     deleteProfile: function (id) {

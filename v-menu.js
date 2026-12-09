@@ -19,6 +19,8 @@
         item('search', 'search', 'Search', 'Names, amounts, categories, codes') +
         item('train', 'help', 'Training', 'A quick lesson for first-time users') +
         item('help', 'help', 'Help and FAQ', 'Guide, answers, quiz') +
+        item('team', 'people', 'Team and shops', 'Add shops, staff and PINs') +
+        item('shops', 'people', 'All shops together', 'See every shop at once') +
         item('more', 'gear', 'Settings', 'Shop, PIN, backup, subscription') +
         '<div class="gap"></div>' + (A.helpBanner ? A.helpBanner() : '');
     },

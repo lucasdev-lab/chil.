@@ -371,3 +371,5 @@ body[data-mode=chama] .nav .add span{background:var(--o);box-shadow:0 4px 12px r
 body[data-mode=savings] .nav .add span{background:var(--o);box-shadow:0 4px 12px rgba(29,78,216,.4)}
 body[data-mode=chama] .biz-h .own,body[data-mode=savings] .biz-h .own{color:var(--o);font-weight:700}
 .card.folded > :not(h3){display:none}.card h3.fold{display:flex;justify-content:space-between;align-items:center;cursor:pointer;margin:0;min-height:36px}.card:not(.folded) h3.fold{margin-bottom:10px}.card h3.fold em{font-style:normal;color:var(--mute)}.card:not(.folded) h3.fold em{transform:rotate(180deg)}
+
+.shoprow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 0;border-top:1px solid #F1EEE6;min-height:56px}.shoprow .grow small{display:block;color:var(--mute);font-size:12px}.shoprow .mb{display:block;margin-top:6px;height:6px}.shoprow .chev{color:var(--mute)}

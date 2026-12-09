@@ -80,7 +80,7 @@
 
   /* ---- what is on this phone ---- */
   function profIds() { return S.profiles().list.map(function (p) { return p.id; }); }
-  function regSig(raw) { try { return JSON.stringify((JSON.parse(raw) || {}).list || []); } catch (e) { return raw; } }
+  function regSig(raw) { try { var o = JSON.parse(raw) || {}; return JSON.stringify([o.list || [], o.team || null]); } catch (e) { return raw; } }
   function localItems() {
     var items = [], ts = get(TS, {});
     var reg = ''; try { reg = localStorage.getItem(S.regKey) || ''; } catch (e) { reg = ''; }
@@ -101,7 +101,7 @@
     ks.forEach(function (k) { mark(pid + '__' + k); });
     Cloud.schedule(); return r;
   };
-  ['addProfile', 'deleteProfile', 'setProfileName', 'setProfileType'].forEach(function (fn) {
+  ['addProfile', 'deleteProfile', 'setProfileName', 'setProfileType', 'setTeam'].forEach(function (fn) {
     var o = S[fn]; if (!o) return;
     S[fn] = function () { var r = o.apply(S, arguments); mark('reg'); Cloud.schedule(); return r; };
   });
@@ -142,6 +142,15 @@
             synced[it.id] = t; ts[it.reg ? 'reg' : it.id] = t; pushed++; if (it.reg) put(RH, regSig(it.raw));
           });
         }
+        // both phone and cloud changed since the last sync: join the two, never overwrite
+        function doMerge(it) {
+          return pullItem(a, it.id, remote[it.id]).then(function (rraw) {
+            var merged = rraw == null ? null : S.mergeKeyRaw(it.key, it.raw, rraw);
+            if (merged == null) { return it.lt >= remote[it.id].t ? doPush(it) : doPull(it.id); }
+            try { localStorage.setItem(S.rawKey(it.key, it.pid), merged); } catch (e) { return; }
+            pulled++; return doPush({ id: it.id, raw: merged, reg: false });
+          });
+        }
         // registry first, so pulled accounts exist before their data
         var ordered = items.slice().sort(function (x, y) { return (y.reg ? 1 : 0) - (x.reg ? 1 : 0); });
         var seen = {};
@@ -151,6 +160,7 @@
           if (force === 'cloud') { if (info) seq = seq.then(function () { return doPull(it.id); }); else if (lt > sy) seq = seq.then(function () { return doPush(it); }); }
           else if (force === 'phone') seq = seq.then(function () { return doPush(it); });
           else if (!info && !sy) seq = seq.then(function () { return doPush(it); });
+          else if (lt > sy && rt > sy && !it.reg && it.key && S.mergeKeyRaw) seq = seq.then(function () { return doMerge(it); });
           else if (lt > sy && lt >= rt) seq = seq.then(function () { return doPush(it); });
           else if (rt > sy && rt > lt) seq = seq.then(function () { return doPull(it.id); });
         });

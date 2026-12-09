@@ -331,22 +331,25 @@
   /* ---------- rendering ---------- */
   var NAV = [['home', 'Home', 'home', 't'], ['stock', 'Stock', 'stock', 'a'], ['add', 'Add', 'plus'], ['customers', 'People', 'people', 'b'], ['reports', 'Reports', 'reports', 'v']];
   var NAV_G = [['money', 'Records', 'home', 't'], ['biz', 'Group', 'people', 'b'], ['add', 'Add', 'plus'], ['debts', 'Debts', 'stock', 'a'], ['menu', 'More', 'reports', 'v']];
+  var NAV_S = [['home', 'Today', 'home', 't'], ['add', 'Add', 'plus'], ['stock', 'Stock', 'stock', 'a']];
   var HOME_TABS = ['home', 'confirm', 'today', 'notes'];
-  var MORE_TABS = ['menu', 'money', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
+  var MORE_TABS = ['team', 'shops', 'menu', 'money', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
 
   A.shell = function () {
     var s = S.D.settings;
     var grp = A.mode && A.mode() !== 'business';
     document.body.setAttribute('data-mode', grp ? A.mode() : 'business');
-    var nav = (grp ? NAV_G : NAV).map(function (t) {
+    var role = A.role ? A.role() : 'owner', staff = role === 'staff';
+    var nav = (staff ? NAV_S : grp ? NAV_G : NAV).map(function (t) {
       if (t[0] === 'add') return '<button class="add" data-tab="add" aria-label="Enter today"><span>' + A.IC.plus + '</span></button>';
       var on = A.st.tab === t[0] || (t[0] === 'biz' && A.st.tab === 'sum' && A.st.sumSub === 'biz') || (t[0] === 'menu' && MORE_TABS.indexOf(A.st.tab) >= 0 && A.st.tab !== 'money' && A.st.tab !== 'debts') || (t[0] === 'home' && HOME_TABS.indexOf(A.st.tab) >= 0) || (t[0] === 'reports' && MORE_TABS.indexOf(A.st.tab) >= 0);
       return '<button data-tab="' + t[0] + '" class="c-' + t[3] + (on ? ' on' : '') + '"><span class="ic">' + A.IC[t[2]] + '</span>' + t[1] + '</button>';
     }).join('');
     U.$('#app').innerHTML =
-      '<div class="top"><button class="biz-h" id="acc-sw" aria-label="My accounts"><span class="own">' + (grp ? (A.mode() === 'chama' ? 'Merry-go-round' : 'Savings group') : 'Owner') + '</span>' + U.esc(s.shopName || 'My business') + '</button>' +
-      '<button class="icon-btn bell" data-tab="notes" aria-label="Notifications">' + A.IC.bell + (A.notesCount && A.notesCount() ? '<i class="dot-n">' + A.notesCount() + '</i>' : '') + '</button><button class="icon-btn" data-tab="search" aria-label="Search">' + A.IC.search + '</button><button class="icon-btn" data-tab="more" aria-label="Settings">' + A.IC.gear + '</button></div>' +
+      '<div class="top">' + (staff ? '' : '<button class="icon-btn" id="burger" aria-label="Menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>') + '<button class="biz-h" id="acc-sw" aria-label="My accounts"><span class="own">' + (grp ? (A.mode() === 'chama' ? 'Merry-go-round' : 'Savings group') : 'Owner') + '</span>' + U.esc(s.shopName || 'My business') + '</button>' +
+      (staff ? '<button class="icon-btn" data-tab="who" aria-label="Switch user">' + A.IC.people + '</button>' : '<button class="icon-btn bell" data-tab="notes" aria-label="Notifications">' + A.IC.bell + (A.notesCount && A.notesCount() ? '<i class="dot-n">' + A.notesCount() + '</i>' : '') + '</button><button class="icon-btn" data-tab="search" aria-label="Search">' + A.IC.search + '</button><button class="icon-btn" data-tab="more" aria-label="Settings">' + A.IC.gear + '</button>') + '</div>' +
       '<div id="main"></div><nav class="nav">' + nav + '</nav>';
+    var bg = U.$('#burger'); if (bg) bg.onclick = function () { A.drawer(); };
     var asw = U.$('#acc-sw'); if (asw) asw.onclick = function () { if (A.accountsSheet) A.accountsSheet(); };
     U.$$('[data-tab]', U.$('#app')).forEach(function (b) {
       b.onclick = function () {
@@ -354,6 +357,14 @@
         if (t === 'add') { A.plusSheet(); return; }
         A.go(t);
       };
+    });
+  };
+
+  A.drawer = function () {
+    var items = [['money', 'money', 'Money', 'Today, this month, all time'], ['customers', 'people', A.L ? A.L('cust') : 'People', 'Ranked by what they spent'], ['debts', 'debt', 'Debts', 'Who owes you, who you owe'], ['bank', 'bank', 'Bank', 'Bank balances'], ['spend', 'spend', 'Expenditure', 'Money out by category'], ['calc', 'calc', 'Calculator', 'Quick sums'], ['search', 'search', 'Search', 'Names, amounts, codes'], ['help', 'help', 'Help', 'Guide, answers, training'], ['team', 'people', 'Team and shops', 'Shops, staff, PINs'], ['shops', 'people', 'All shops together', 'Every shop at once'], ['more', 'gear', 'Settings', 'Shop, backup, subscription']];
+    var role = A.role ? A.role() : 'owner';
+    A.sheet('<h2>Menu</h2>' + items.map(function (i) { return '<button class="menu-it" data-go="' + i[0] + '"><span class="mi">' + A.IC[i[1]] + '</span><span class="grow"><b>' + U.esc(i[2]) + '</b><small>' + U.esc(i[3]) + '</small></span><span class="chev">›</span></button>'; }).join('') + (A.role && S.team().staff.length ? '<button class="menu-it" data-go="who"><span class="mi">' + A.IC.people + '</span><span class="grow"><b>Switch user</b><small>Owner or staff</small></span><span class="chev">›</span></button>' : ''), function (b) {
+      U.$$('[data-go]', b).forEach(function (x) { x.onclick = function () { var g = x.getAttribute('data-go'); A.closeSheet(); if (g === 'who') { if (A.lockNow) A.lockNow(); else A.go('who'); } else A.go(g); }; });
     });
   };
 
@@ -378,11 +389,13 @@
       U.toast('Press back again to exit', 2200, 'exit');
     });
   };
-  A.MORE_SUB = ['money', 'notes', 'customers', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
+  A.MORE_SUB = ['team', 'shops', 'money', 'notes', 'customers', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
   A.backTarget = function () { return A.MORE_SUB.indexOf(A.st.tab) >= 0 && A.st.from === 'menu' ? 'menu' : 'home'; };
   A.go = function (tab, silent) {
     if (tab === 'sum') A.st.sumSub = 'sum';
     if (tab === 'biz') { A.st.sumSub = 'biz'; tab = 'sum'; }   // Business now lives inside Summary
+    if (A.role && A.role() === 'staff' && ['home', 'stock', 'today', 'who'].indexOf(tab) < 0) tab = 'home';
+    if (tab === 'who') { A.whoScreen(); return; }
     if (tab === 'home' && A.mode && A.mode() !== 'business') tab = 'money';
     var prev = A.st.tab;
     A.st.from = prev === 'menu' ? 'menu' : null;

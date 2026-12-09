@@ -16,6 +16,7 @@
     return out;
   };
   function D() { return S.D.ops; }
+  function by() { return C.A && C.A.byName ? C.A.byName() : ''; }
   function inR(d, a, b) { return d >= a && d <= b; }
   O.today = U.todayISO;
 
@@ -23,7 +24,7 @@
   O.addSale = function (kind, amount, name, date) {
     date = date || U.todayISO();
     var d = D().days[date] = D().days[date] || { sales: [] };
-    var s = { id: U.uid(), kind: kind, amount: U.round2(amount), name: name || '', at: Date.now() };
+    var s = { id: U.uid(), kind: kind, amount: U.round2(amount), name: name || '', at: Date.now(), by: by() };
     d.sales.push(s);
     if (kind === 'credit') {
       var debt = { id: U.uid(), kind: 'owed', name: name || 'Customer', desc: 'Credit sale', amount: s.amount, date: date, due: '', payments: [], src: 'sale', sale: s.id };
@@ -32,11 +33,11 @@
     S.commit('ops'); return s;
   };
   O.addExpense = function (cat, amount, note, date) {
-    var e = { id: U.uid(), date: date || U.todayISO(), amount: U.round2(amount), cat: cat, paid: 'cash', note: note || '' };
+    var e = { id: U.uid(), date: date || U.todayISO(), amount: U.round2(amount), cat: cat, paid: 'cash', note: note || '', at: Date.now(), by: by() };
     D().exp.push(e); S.commit('ops'); return e;
   };
   O.addOwn = function (kind, amount, note, date) {
-    var e = { id: U.uid(), date: date || U.todayISO(), kind: kind, amount: U.round2(amount), note: note || '' };
+    var e = { id: U.uid(), date: date || U.todayISO(), kind: kind, amount: U.round2(amount), note: note || '', at: Date.now(), by: by() };
     D().own.push(e); S.commit('ops'); return e;
   };
   O.removeEntry = function (type, id) {
@@ -47,14 +48,9 @@
     } else if (type === 'exp') o.exp = o.exp.filter(function (x) { return x.id !== id; });
     else if (type === 'move') {
       var m = o.moves.filter(function (x) { return x.id === id; })[0]; if (!m) return;
-      var it = O.item(m.item);
-      if (it) {
-        if (m.type === 'in') { var nq = it.qty - m.qty; it.avg = nq > 0 ? Math.max(0, (it.qty * it.avg - m.cost) / nq) : it.avg; it.qty = Math.max(0, U.round2(nq)); }
-        else if (m.type === 'fix') it.qty = Math.max(0, U.round2(it.qty - m.qty));
-        else it.qty = U.round2(it.qty + m.qty);
-      }
       S.D.debts = S.D.debts.filter(function (x) { return !(x.src === 'restock' && x.move === id && !(x.payments || []).length); }); S.commit('debts');
       o.moves = o.moves.filter(function (x) { return x.id !== id; });
+      O.recompute(m.item);
     }
     S.commit('ops');
   };
@@ -65,21 +61,35 @@
   O.restock = function (id, qty, cost, paid, supplier) {
     var it = O.item(id); if (!it) return null;
     var tot = it.qty * it.avg + cost; it.qty = U.round2(it.qty + qty); it.avg = it.qty > 0 ? tot / it.qty : 0;
-    var m = { id: U.uid(), date: U.todayISO(), item: id, type: 'in', qty: qty, cost: U.round2(cost), paid: paid, supplier: supplier || '', ts: Date.now() };
+    var m = { id: U.uid(), date: U.todayISO(), item: id, type: 'in', qty: qty, cost: U.round2(cost), paid: paid, supplier: supplier || '', ts: Date.now(), by: by() };
     D().moves.push(m);
     if (paid === 'credit') { S.D.debts.push({ id: U.uid(), kind: 'owe', name: supplier || 'Supplier', desc: 'Stock: ' + it.name, amount: U.round2(cost), date: m.date, due: '', payments: [], src: 'restock', move: m.id }); S.commit('debts'); }
     S.commit('ops'); return m;
   };
   O.takeOut = function (id, qty, why) {
     var it = O.item(id); if (!it) return null;
-    var m = { id: U.uid(), date: U.todayISO(), item: id, type: why, qty: qty, cost: U.round2(qty * it.avg), unit: it.avg, ts: Date.now() };
+    var m = { id: U.uid(), date: U.todayISO(), item: id, type: why, qty: qty, cost: U.round2(qty * it.avg), unit: it.avg, ts: Date.now(), by: by() };
     it.qty = Math.max(0, U.round2(it.qty - qty)); D().moves.push(m); S.commit('ops'); return m;
+  };
+  // The stock count of an item is always what its entries add up to, so entries from two phones never fight.
+  O.recompute = function (only) {
+    D().items.forEach(function (it) {
+      if (only && it.id !== only) return;
+      var mv = D().moves.filter(function (m) { return m.item === it.id; }).sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); }), q = 0, a = 0;
+      mv.forEach(function (m) {
+        if (m.type === 'in') { var tot = q * a + m.cost; q += m.qty; a = q > 0 ? tot / q : 0; }
+        else if (m.type === 'fix') { q += m.qty; if (m.avg != null) a = m.avg; }
+        else q -= m.qty;
+        if (q < 0) q = 0;
+      });
+      it.qty = U.round2(q); it.avg = a;
+    });
   };
   O.fixStock = function (id, qty, avg) {
     var it = O.item(id); if (!it) return;
-    var d = U.round2(qty - it.qty);
-    if (d !== 0) D().moves.push({ id: U.uid(), date: U.todayISO(), item: id, type: 'fix', qty: d, cost: 0, ts: Date.now() });
-    it.qty = U.round2(qty); if (avg != null) it.avg = avg; S.commit('ops');
+    var d = U.round2(qty - it.qty), avgChanged = avg != null && Math.abs(avg - it.avg) > 0.001;
+    if (d !== 0 || avgChanged) D().moves.push({ id: U.uid(), date: U.todayISO(), item: id, type: 'fix', qty: d, cost: 0, avg: avg != null ? avg : null, ts: Date.now(), by: by() });
+    O.recompute(id); S.commit('ops');
   };
   O.deleteItem = function (id) { var o = D(); o.items = o.items.filter(function (x) { return x.id !== id; }); o.moves = o.moves.filter(function (m) { return m.item !== id || m.type === 'finished' || m.type === 'damaged' || m.type === 'home'; }); S.commit('ops'); };
   O.stockValue = function () { return U.round2(D().items.reduce(function (t, i) { return t + i.qty * i.avg; }, 0)); };

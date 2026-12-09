@@ -80,8 +80,7 @@
       '<button class="pick" data-p="credit"><b>A sale on credit</b><small>Someone will pay later</small></button>' +
       '<button class="pick" data-p="used"><b>Cash used</b><small>Rent, transport, wages…</small></button>' +
       '<button class="pick" data-p="stock"><b>Stock came in</b><small>Restock an item</small></button>' +
-      '<button class="pick" data-p="owner"><b>My own money</b><small>Put in or took out of the business</small></button>' +
-      '<button class="pick" data-p="msg"><b>M-Pesa and bank messages</b><small>Paste or share messages</small></button></div>',
+      (A.role() === 'staff' ? '' : '<button class="pick" data-p="owner"><b>My own money</b><small>Put in or took out of the business</small></button><button class="pick" data-p="msg"><b>M-Pesa and bank messages</b><small>Paste or share messages</small></button>') + '</div>',
       function (b) { U.$$('[data-p]', b).forEach(function (x) { x.onclick = function () { var p = x.getAttribute('data-p'); if (p === 'cash') salesSheet('cash'); else if (p === 'credit') salesSheet('credit'); else if (p === 'used') usedSheet(); else if (p === 'owner') ownSheet(); else if (p === 'stock') { A.closeSheet(); A.go('stock'); } else { A.closeSheet(); A.V.add.open(); } }; }); });
   }
   function entryDate() { var t = U.todayISO(); return S.D.ops.closes[t] ? U.addDays(t, 1) : t; }
@@ -127,7 +126,7 @@
         return '<div class="it"><div class="g"><button class="nm" data-edit="' + i.id + '">' + U.esc(i.name) + ' <span class="mute">edit</span></button><div class="left' + (low ? ' low' : '') + '">' + (i.qty <= 0 ? 'Finished' : K(i.qty) + (i.unit ? ' ' + U.esc(i.unit) : '') + ' left') + '</div><div class="bar"><i style="width:' + Math.min(100, Math.round(i.qty / (i.max || mx) * 100)) + '%;' + (low ? 'background:#E08A00' : '') + '"></i></div></div>' +
           '<button class="minus" data-out="' + i.id + '" aria-label="Take ' + U.esc(i.name) + ' out">−</button><button class="plus-s" data-in="' + i.id + '" aria-label="Restock ' + U.esc(i.name) + '">' + ic('<path d="M12 5v14M5 12h14"/>', 24) + '</button></div>';
       }).join('');
-      h += '<button class="btn ghost block" data-add="1" style="margin-top:8px">' + (its.length ? 'Add another item' : 'Add your first item') + '</button>';
+      if (A.role() !== 'staff') h += '<button class="btn ghost block" data-add="1" style="margin-top:8px">' + (its.length ? 'Add another item' : 'Add your first item') + '</button>';
       if (its.length) h += '<p class="hint center">Stock worth about KSh ' + K(O.stockValue()) + ' at what you paid.</p>';
       return h;
     },
@@ -135,7 +134,7 @@
       U.$$('[data-in]', root).forEach(function (b) { b.onclick = function () { restockSheet(b.getAttribute('data-in')); }; });
       U.$$('[data-out]', root).forEach(function (b) { b.onclick = function () { outSheet(b.getAttribute('data-out')); }; });
       U.$$('[data-edit]', root).forEach(function (b) { b.onclick = function () { editItemSheet(b.getAttribute('data-edit')); }; });
-      U.$('[data-add]', root).onclick = addItemSheet;
+      var ad = U.$('[data-add]', root); if (ad) ad.onclick = addItemSheet;
     }
   };
   function editItemSheet(id) {
@@ -231,6 +230,7 @@
         U.$('#cats-u', b).onclick = function () { var t = U.$('#cats-x', b).value.trim(); if (t && cur) done(cur, t.slice(0, 24)); };
       });
   }
+  A.confirmSheet = confirmSheet;
   A.V.confirm = {
     html: function () {
       var l = O.pending().sort(function (a, b) { return (b.ts || '') < (a.ts || '') ? -1 : 1; }), sel = st.sel;
@@ -276,18 +276,18 @@
   A.V.today = {
     html: function () {
       var t = st.homeDay || U.todayISO(), o = S.D.ops, rows = [], isToday = t === U.todayISO(), d = O.day(t);
-      (o.days[t] ? o.days[t].sales : []).forEach(function (s) { rows.push({ type: 'sale', id: s.id, t: s.kind === 'credit' ? 'Credit sale · ' + s.name : 'Cash sales', v: s.amount, pos: 1 }); });
+      (o.days[t] ? o.days[t].sales : []).forEach(function (s) { rows.push({ type: 'sale', id: s.id, t: s.kind === 'credit' ? 'Credit sale · ' + s.name : 'Cash sales', v: s.amount, pos: 1, by: s.by, at: s.at }); });
       S.D.tx.filter(function (r) { return r.date === t && r.conf === 'sale'; }).forEach(function (r) { rows.push({ t: 'M-Pesa sale · ' + r.name, v: r.amount, pos: 1, ro: 1 }); });
-      o.own.filter(function (e) { return e.date === t; }).forEach(function (e) { rows.push({ type: 'own', id: e.id, t: e.kind === 'in' ? 'My money put in' : 'My money taken out', v: e.amount, pos: e.kind === 'in' }); });
-      o.exp.filter(function (e) { return e.date === t; }).forEach(function (e) { rows.push({ type: 'exp', id: e.id, t: 'Cash used · ' + e.cat, v: e.amount }); });
+      o.own.filter(function (e) { return e.date === t; }).forEach(function (e) { rows.push({ type: 'own', id: e.id, t: e.kind === 'in' ? 'My money put in' : 'My money taken out', v: e.amount, pos: e.kind === 'in', by: e.by, at: e.at }); });
+      o.exp.filter(function (e) { return e.date === t; }).forEach(function (e) { rows.push({ type: 'exp', id: e.id, t: 'Cash used · ' + e.cat, v: e.amount, by: e.by, at: e.at }); });
       S.D.tx.filter(function (r) { return r.date === t && r.conf === 'expense'; }).forEach(function (r) { rows.push({ t: (r.tag || 'Cost') + ' · ' + r.name, v: r.amount, ro: 1 }); });
-      o.moves.filter(function (m) { return m.date === t && m.type !== 'fix'; }).forEach(function (m) { var it = O.item(m.item); rows.push({ type: 'move', id: m.id, t: (it ? it.name : 'Item') + ' · ' + ({ in: 'came in', finished: 'finished', damaged: 'damaged', home: 'for home' })[m.type] + ' ' + K(m.qty), v: m.cost, none: m.type !== 'in' }); });
+      o.moves.filter(function (m) { return m.date === t && m.type !== 'fix'; }).forEach(function (m) { var it = O.item(m.item); rows.push({ type: 'move', id: m.id, t: (it ? it.name : 'Item') + ' · ' + ({ in: 'came in', finished: 'finished', damaged: 'damaged', home: 'for home' })[m.type] + ' ' + K(m.qty), v: m.cost, none: m.type !== 'in', by: m.by, at: m.ts }); });
       var cl = o.closes[t], locked = !!cl;
       var h = (isToday ? '' : '<button class="link left" data-back="1">‹ Back to today</button>') + '<h1 class="page-title">' + (isToday ? 'Today' : U.fmtDayLong(t)) + '</h1>';
       h += '<div class="two2"><div class="card"><div class="k">Sales</div><div class="n">' + K(d.sales) + '</div></div><div class="card"><div class="k">Profit</div><div class="n ' + (d.profit < 0 ? 'dn' : 'up') + '">' + K(d.profit) + '</div></div></div>';
       if (cl) h += '<p class="sub" style="margin-top:8px">Closed. Cash counted KSh ' + K(cl.counted) + (cl.diff ? ' (' + (cl.diff > 0 ? '+' : '−') + K(Math.abs(cl.diff)) + ')' : '') + '. Entries are locked.</p>';
       if (!rows.length) return h + '<div class="empty"><b>Nothing entered</b>' + (isToday ? 'Tap the orange + to add sales, cash used or stock.' : 'Nothing was entered on this day.') + '</div>';
-      return h + '<div class="gap"></div>' + rows.map(function (r) { return '<div class="list-item"><div class="grow"><b>' + U.esc(r.t) + '</b></div><b class="num">' + (r.none ? '' : (r.pos ? '+' : '−') + K(r.v)) + '</b>' + (locked || r.ro ? '' : '<button class="x" data-rm="' + r.type + ':' + r.id + '" aria-label="Remove">✕</button>') + '</div>'; }).join('');
+      return h + '<div class="gap"></div>' + rows.map(function (r) { return '<div class="list-item"><div class="grow"><b>' + U.esc(r.t) + '</b>' + (r.by ? '<small>Entered by ' + U.esc(r.by) + (r.at ? ', ' + U.time12(new Date(r.at).toTimeString().slice(0, 5)) : '') + '</small>' : '') + '</div><b class="num">' + (r.none ? '' : (r.pos ? '+' : '−') + K(r.v)) + '</b>' + (locked || r.ro ? '' : '<button class="x" data-rm="' + r.type + ':' + r.id + '" aria-label="Remove">✕</button>') + '</div>'; }).join('');
     },
     mount: function (root) {
       var bk = U.$('[data-back]', root); if (bk) bk.onclick = function () { st.homeDay = null; A.go('home'); };
@@ -369,11 +369,11 @@
       title = U.monthLabel(mk); h += '<div class="stepper"><button data-step="-1" aria-label="Earlier">‹</button><b>' + title + '</b><button data-step="1" aria-label="Later">›</button></div>';
       var r = O.monthRange(mk), n = new Date(+mk.slice(0, 4), +mk.slice(5), 0).getDate();
       for (var d = n; d >= 1; d--) { var ds = mk + '-' + U.pad(d); if (ds > today) continue; var x = O.day(ds); if (x.sales || x.exp || x.cogs || x.loss) items.push({ lab: U.DAYS[U.parseISO(ds).getDay()].slice(0, 3) + ' ' + d, a: ds, b: ds, pa: U.addDays(ds, -1) }); }
-      A1 = r[0]; B1 = r[1]; var pk = O.prevMonth(mk), pr = O.monthRange(pk); prevA = pr[0]; prevB = pr[1]; label = [U.monthLabel(mk), U.monthLabel(pk)];
+      var ld = items.length ? items[0].a : (mk === U.monthKey(today) ? today : r[1]); A1 = B1 = ld; prevA = prevB = U.addDays(ld, -1); label = [U.fmtDay(ld), U.fmtDay(prevA)];
     } else if (g === 'month') {
       title = yr; h += '<div class="stepper"><button data-step="-1" aria-label="Earlier">‹</button><b>' + title + '</b><button data-step="1" aria-label="Later">›</button></div>';
       for (var m = 12; m >= 1; m--) { var k = yr + '-' + U.pad(m); if (k > U.monthKey(today)) continue; var y = O.month(k); if (y.sales || y.exp || y.cogs || y.loss || k === U.monthKey(today)) items.push({ lab: U.MONTHS[m - 1], a: O.monthRange(k)[0], b: O.monthRange(k)[1], pa: O.monthRange(O.prevMonth(k))[0], pb: O.monthRange(O.prevMonth(k))[1] }); }
-      A1 = yr + '-01-01'; B1 = yr + '-12-31'; prevA = (yr - 1) + '-01-01'; prevB = (yr - 1) + '-12-31'; label = [yr, '' + (yr - 1)];
+      var lm = items.length ? items[0] : null, lk = lm ? lm.a.slice(0, 7) : mk, pk = O.prevMonth(lk), pr = O.monthRange(pk); A1 = O.monthRange(lk)[0]; B1 = O.monthRange(lk)[1]; prevA = pr[0]; prevB = pr[1]; label = [U.monthLabel(lk), U.monthLabel(pk)];
     } else {
       yrs.slice().reverse().forEach(function (y2) { items.push({ lab: y2, a: y2 + '-01-01', b: y2 + '-12-31', pa: (y2 - 1) + '-01-01', pb: (y2 - 1) + '-12-31' }); });
       var ly = yrs[yrs.length - 1] || key.slice(0, 4); A1 = ly + '-01-01'; B1 = ly + '-12-31'; prevA = (ly - 1) + '-01-01'; prevB = (ly - 1) + '-12-31'; label = [ly, '' + (ly - 1)];

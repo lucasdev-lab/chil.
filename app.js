@@ -20,6 +20,7 @@
     var last = 'home';
     try { last = sessionStorage.getItem('chil.last') || 'home'; } catch (e) { /* ignore */ }
     if (!A.V[last] || last === 'add') last = 'home';
+    if (A.needWho && A.needWho()) { A.whoScreen(function () { A.go('home', true); }); return; }
     A.go(last, true);
   }
 
