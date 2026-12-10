@@ -1,7 +1,7 @@
 /* Chil: new version notice. Checks the published config.js now and then (needs internet) and tells the user when a newer version exists. */
 (function () {
   var C = window.Chil, U = C.U, S = C.Store, A = C.A, CFG = window.CHIL_CONFIG;
-  C.BUILD='2.1.6';   // the version of the code that is running right now
+  C.BUILD='2.1.7';   // the version of the code that is running right now
   // old-style Android app: the website files are inside the APK. New-style: the app opens the website, so it updates like the website.
   var siteHost = ''; try { siteHost = new URL(CFG.SITE_URL || 'http://x').hostname; } catch (e) { siteHost = ''; }
   C.REMOTE = !!window.ChilApp && location.hostname === siteHost;   // the Android app opened from the website

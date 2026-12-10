@@ -16,7 +16,7 @@
       else if (st.sim && (r.bank || r.sim !== st.sim)) return false;
       if (st.mPer === 'day' && r.date !== U.todayISO()) return false;
       if (st.mPer !== 'day' && st.month !== 'all' && U.monthKey(r.date) !== st.month) return false;
-      if (st.onlyUntagged && !A.needsTag(r)) return false;
+      if (st.onlyUntagged && !(C.Ops && C.Ops.needsConfirm ? C.Ops.needsConfirm(r) : A.needsTag(r))) return false;
       return true;
     });
   }
@@ -159,7 +159,7 @@
       h += A.reportBanner ? A.reportBanner() : '';
       h += A.subBanner ? A.subBanner() : '';
       h += cashCard();
-      if (st.onlyUntagged) h += '<div class="banner">Showing only the records that need a category. <button data-act="untag">Show all</button></div>';
+      if (st.onlyUntagged) h += '<div class="banner">Showing only the ' + visible().length + ' to tag. Tagged ones leave this list. <button data-act="untag">Show all</button></div>';
       h += '<div class="seg small" style="margin-bottom:10px">' + [['day', 'Today'], ['month', 'This month'], ['all', 'All time']].map(function (p) { return '<button data-mp="' + p[0] + '" class="' + (st.mPer === p[0] ? 'on' : '') + '">' + p[1] + '</button>'; }).join('') + '</div>';
       h += '<div class="row" style="margin-bottom:10px"><select class="sel grow" id="m-month"><option value="all">All time</option>' +
         ms.map(function (k) { return '<option value="' + k + '"' + (k === st.month ? ' selected' : '') + '>' + U.monthLabel(k) + '</option>'; }).join('') + '</select></div>';

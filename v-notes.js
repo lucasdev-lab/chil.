@@ -60,7 +60,7 @@
         any = true;
         var sh = tl.slice().sort(function (a, b) { return a.ts < b.ts ? 1 : -1; }).slice(0, 25);
         h += '<div class="note new"><span class="nb">' + A.IC.bell + '</span><div class="grow"><b>' + tl.length + (tl.length === 1 ? ' payment is' : ' payments are') + ' waiting for you to confirm</b>' +
-          '<p>Chil never counts a payment as business on its own. Tell it what each one was. It takes a minute.</p></div></div>';
+          '<p>Chil never counts a payment as business on its own. Tell it what each one was. It takes a minute.</p><button class="btn small" data-n="untag">Open only these</button></div></div>';
         h += sh.map(function (r) {
           return '<button class="list-item" data-tag="' + r.code + '" style="width:100%;text-align:left"><div class="grow"><b>' + U.esc(r.name) + '</b><small>' + U.fmtDayYear(r.date) + ' · ' + (r.dir === 'in' ? 'received' : 'sent') + '</small></div><b class="num ' + (r.dir === 'in' ? 'pos' : 'neg') + '">' + (r.dir === 'in' ? '+' : '−') + U.money2(r.amount) + '</b></button>';
         }).join('');
@@ -83,6 +83,7 @@
       var sk = U.$('[data-n=stk]', root); if (sk) sk.onclick = function () { A.go('stock'); };
       A.updateBell();
       U.$$('[data-tag]', root).forEach(function (b) { b.onclick = function () { A.tagSheet(b.getAttribute('data-tag')); }; });
+      var ut = U.$('[data-n=untag]', root); if (ut) ut.onclick = function () { A.st.onlyUntagged = true; A.st.mPer = 'all'; A.st.month = 'all'; A.go('money'); };
       var u = U.$('[data-n=upd]', root); if (u) u.onclick = function () { A.doUpdate(); };
       var k = U.$('[data-n=bk]', root); if (k) k.onclick = function () { A.doBackup(function () { A.refresh(); }); };
     }

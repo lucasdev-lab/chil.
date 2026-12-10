@@ -12,6 +12,7 @@
   A.IC = {
     money: ic('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>'),
     home: ic('<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10M10 20v-6h4v6"/>'),
+    bellGold: '<svg class="gold" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2.5c-.8 0-1.4.6-1.4 1.4v.6C7.8 5.2 6 7.6 6 10.5V15l-2 2.3V18h16v-.7L18 15v-4.5c0-2.9-1.8-5.3-4.6-6v-.6c0-.8-.6-1.4-1.4-1.4z" fill="#F5B921" stroke="#B77A06" stroke-width="1.2" stroke-linejoin="round"/><path d="M9.6 18.6a2.5 2.5 0 0 0 4.8 0z" fill="#E09A0B" stroke="#B77A06" stroke-width="1"/><path d="M8.8 8.6c.4-1.2 1.3-2 2.4-2.3" stroke="#FFE59A" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg>',
     bell: ic('<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>'),
     sum: ic('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
     plus: ic('<path d="M12 5v14M5 12h14"/>'),
@@ -329,9 +330,9 @@
   };
 
   /* ---------- rendering ---------- */
-  var NAV = [['home', 'Home', 'home', 't'], ['stock', 'Stock', 'stock', 'a'], ['add', 'Add', 'plus'], ['customers', 'People', 'people', 'b'], ['reports', 'Reports', 'reports', 'v']];
+  var NAV = [['home', 'Home', 'home', 't'], ['stock', 'Stock', 'stock', 'a'], ['add', 'Add', 'plus'], ['money', 'Money', 'money', 'b'], ['reports', 'Reports', 'reports', 'v']];
   var NAV_G = [['money', 'Records', 'home', 't'], ['biz', 'Group', 'people', 'b'], ['add', 'Add', 'plus'], ['debts', 'Debts', 'stock', 'a'], ['menu', 'More', 'reports', 'v']];
-  var NAV_S = [['home', 'Today', 'home', 't'], ['add', 'Add', 'plus'], ['money', 'Money', 'money', 'b'], ['stock', 'Stock', 'stock', 'a']];
+  var NAV_S = [['home', 'Today', 'home', 't'], ['stock', 'Stock', 'stock', 'a'], ['add', 'Add', 'plus'], ['money', 'Money', 'money', 'b'], ['switch', 'Switch', 'people', 'v']];
   var HOME_TABS = ['home', 'confirm', 'today', 'notes'];
   var MORE_TABS = ['team', 'shops', 'menu', 'money', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
 
@@ -342,12 +343,12 @@
     var role = A.role ? A.role() : 'owner', staff = role === 'staff';
     var nav = (staff ? NAV_S : grp ? NAV_G : NAV).map(function (t) {
       if (t[0] === 'add') return '<button class="add" data-tab="add" aria-label="Enter today"><span>' + A.IC.plus + '</span></button>';
-      var on = A.st.tab === t[0] || (t[0] === 'biz' && A.st.tab === 'sum' && A.st.sumSub === 'biz') || (t[0] === 'menu' && MORE_TABS.indexOf(A.st.tab) >= 0 && A.st.tab !== 'money' && A.st.tab !== 'debts') || (t[0] === 'home' && HOME_TABS.indexOf(A.st.tab) >= 0) || (t[0] === 'reports' && MORE_TABS.indexOf(A.st.tab) >= 0);
+      var on = A.st.tab === t[0] || (t[0] === 'biz' && A.st.tab === 'sum' && A.st.sumSub === 'biz') || (t[0] === 'menu' && MORE_TABS.indexOf(A.st.tab) >= 0 && A.st.tab !== 'money' && A.st.tab !== 'debts') || (t[0] === 'home' && HOME_TABS.indexOf(A.st.tab) >= 0) || (t[0] === 'reports' && MORE_TABS.indexOf(A.st.tab) >= 0 && A.st.tab !== 'money');
       return '<button data-tab="' + t[0] + '" class="c-' + t[3] + (on ? ' on' : '') + '"><span class="ic">' + A.IC[t[2]] + '</span>' + t[1] + '</button>';
     }).join('');
     U.$('#app').innerHTML =
-      '<div class="top">' + (staff ? '' : '<button class="icon-btn" id="burger" aria-label="Menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>') + '<button class="biz-h" id="acc-sw" aria-label="My accounts"><span class="own">' + (grp ? (A.mode() === 'chama' ? 'Merry-go-round' : 'Savings group') : 'Owner') + '</span>' + U.esc(s.shopName || 'My business') + '</button>' +
-      (staff ? '<button class="icon-btn" data-tab="who" aria-label="Switch user">' + A.IC.people + '</button>' : '<button class="icon-btn bell" data-tab="notes" aria-label="Notifications">' + A.IC.bell + (A.notesCount && A.notesCount() ? '<i class="dot-n">' + A.notesCount() + '</i>' : '') + '</button><button class="icon-btn" data-tab="search" aria-label="Search">' + A.IC.search + '</button><button class="icon-btn" data-tab="more" aria-label="Settings">' + A.IC.gear + '</button>') + '</div>' +
+      '<div class="top">' + (staff ? '' : '<button class="icon-btn" id="burger" aria-label="Menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>') + '<button class="biz-h" id="acc-sw" aria-label="My accounts"><span class="own">' + (grp ? (A.mode() === 'chama' ? 'Merry-go-round' : 'Savings group') : 'Business owner') + '</span>' + U.esc(s.shopName || 'My business') + '</button>' +
+      (staff ? '<button class="icon-btn" data-tab="who" aria-label="Switch user">' + A.IC.people + '</button>' : '<button class="icon-btn bell" data-tab="notes" aria-label="Notifications">' + A.IC.bellGold + (A.notesCount && A.notesCount() ? '<i class="dot-n">' + A.notesCount() + '</i>' : '') + '</button><button class="icon-btn" data-tab="search" aria-label="Search">' + A.IC.search + '</button><button class="icon-btn" data-tab="more" aria-label="Settings">' + A.IC.gear + '</button>') + '</div>' +
       '<div id="main"></div><nav class="nav">' + nav + '</nav>';
     var bg = U.$('#burger'); if (bg) bg.onclick = function () { A.drawer(); };
     var asw = U.$('#acc-sw'); if (asw) asw.onclick = function () { if (A.accountsSheet) A.accountsSheet(); };
@@ -355,16 +356,17 @@
       b.onclick = function () {
         var t = b.getAttribute('data-tab');
         if (t === 'add') { A.plusSheet(); return; }
+        if (t === 'switch') { if (A.switchSpaceSheet) A.switchSpaceSheet(); return; }
         A.go(t);
       };
     });
   };
 
   A.drawer = function () {
-    var items = [['money', 'money', 'Money', 'Today, this month, all time'], ['customers', 'people', A.L ? A.L('cust') : 'People', 'Ranked by what they spent'], ['debts', 'debt', 'Debts', 'Who owes you, who you owe'], ['bank', 'bank', 'Bank', 'Bank balances'], ['spend', 'spend', 'Expenditure', 'Money out by category'], ['calc', 'calc', 'Calculator', 'Quick sums'], ['search', 'search', 'Search', 'Names, amounts, codes'], ['help', 'help', 'Help', 'Guide, answers, training'], ['team', 'people', 'Team and shops', 'Shops, staff, PINs'], ['shops', 'people', 'All shops together', 'Every shop at once'], ['more', 'gear', 'Settings', 'Shop, backup, subscription'], ['switch', 'people', 'Switch space', 'Business owner, Shopkeeper']];
+    var items = [['money', 'money', 'Money', 'Today, this month, all time'], ['customers', 'people', A.L ? A.L('cust') : 'People', 'Ranked by what they spent'], ['debts', 'debt', 'Debts', 'Who owes you, who you owe'], ['bank', 'bank', 'Bank', 'Bank balances'], ['spend', 'spend', 'Expenditure', 'Money out by category'], ['calc', 'calc', 'Calculator', 'Quick sums'], ['search', 'search', 'Search', 'Names, amounts, codes'], ['help', 'help', 'Help', 'Guide, answers, training'], ['team', 'people', 'Team and shops', 'Shops, staff, PINs'], ['shops', 'people', 'All shops together', 'Every shop at once'], ['more', 'gear', 'Settings', 'Shop, backup, subscription'], ['switch', 'people', 'Switch space', 'Business owner, Shopkeeper'], ['theme', 'gear', 'Theme', '20 colours with maths writing']];
     var role = A.role ? A.role() : 'owner';
     A.sheet('<h2>Menu</h2>' + items.map(function (i) { return '<button class="menu-it" data-go="' + i[0] + '"><span class="mi">' + A.IC[i[1]] + '</span><span class="grow"><b>' + U.esc(i[2]) + '</b><small>' + U.esc(i[3]) + '</small></span><span class="chev">›</span></button>'; }).join('') + (A.role && S.team().staff.length ? '<button class="menu-it" data-go="who"><span class="mi">' + A.IC.people + '</span><span class="grow"><b>Switch user</b><small>Owner or staff</small></span><span class="chev">›</span></button>' : ''), function (b) {
-      U.$$('[data-go]', b).forEach(function (x) { x.onclick = function () { var g = x.getAttribute('data-go'); A.closeSheet(); if (g === 'switch') { if (A.switchSpaceSheet) A.switchSpaceSheet(); } else if (g === 'who') { if (A.lockNow) A.lockNow(); else A.go('who'); } else A.go(g); }; });
+      U.$$('[data-go]', b).forEach(function (x) { x.onclick = function () { var g = x.getAttribute('data-go'); A.closeSheet(); if (g === 'theme') { setTimeout(function () { A.themeSheet(); }, 260); } else if (g === 'switch') { if (A.switchSpaceSheet) A.switchSpaceSheet(); } else if (g === 'who') { if (A.lockNow) A.lockNow(); else A.go('who'); } else A.go(g); }; });
     });
   };
 

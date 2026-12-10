@@ -378,3 +378,13 @@ table.cmp.big{width:100%;font-size:13px}table.cmp.big th{text-align:right}table.
 .keypad.big{max-width:340px;gap:14px;margin:10px auto 14px}.keypad.big button{height:76px;font-size:30px;border-radius:20px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}.keypad.big button:active{background:var(--o-l);transform:scale(.96)}
 .pin-go{max-width:340px;min-height:58px;font-size:18px;margin:0 auto}.pin-go:disabled{opacity:.4}
 .chk{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:15px}.chk input{width:20px;height:20px}
+
+/* update 12: compact balances strip, themes, golden bell */
+.card.bals{display:flex;gap:16px;overflow-x:auto;padding:9px 14px;margin-bottom:10px;grid-template-columns:none}
+.card.bals>div{flex:none;min-width:62px}
+.card.bals .k{font-size:11px}.card.bals .n{font-size:15px;font-weight:700}
+.thm-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:10px 0}
+.thm{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);text-align:left;font-size:13px;font-weight:600;min-height:48px}
+.thm i{flex:none;width:28px;height:28px;border-radius:50%;display:block}
+.thm.on{border-color:var(--o);box-shadow:0 0 0 2px var(--o-l)}
+.bell svg.gold{width:24px;height:24px}
