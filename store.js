@@ -18,7 +18,7 @@
     closedDate: null, greetedDate: null, lastImportAt: null, installedAt: null, backupSnoozeUntil: null, v2: false, v3: false, hidden: [], mode: 'business', members: [], pledges: [], chama: null, savings: null
   };
   var D = { settings: null, tx: [], rules: {}, biz: { capital: null, rows: [], stockSnaps: [], equip: [], mpesaBal: null }, debts: [], personal: [], cash: { days: {}, used: [], banked: [], bankBal: {}, v4: true }, ops: null };
-  var warned = false;
+  var warned = false, spaceOK = function () { return true; }, INBOX = 'chil.sk.inbox';
 
   function read(k, def) {
     try {
@@ -246,7 +246,13 @@
     rawKey: function (k, id) { return keyOf(k, id); },
     keyNames: function () { return Object.keys(KEYS); },
     regKey: PROF_KEY,
-    profiles: function () { var r = readReg() || { active: active, list: [{ id: active, name: 'My shop', type: 'business' }] }; return { active: active, list: r.list }; },
+    profiles: function () { var r = readReg() || { active: active, list: [{ id: active, name: 'My shop', type: 'business' }] }; return { active: active, list: r.list.filter(spaceOK) }; },
+    allProfiles: function () { var r = readReg() || { active: active, list: [] }; return r.list.slice(); },
+    setSpaceFilter: function (fn) { spaceOK = fn; },
+    // Money messages read on a shopkeeper's phone wait here, on that phone only, until he tags them.
+    inbox: function () { try { var v = JSON.parse(localStorage.getItem(INBOX) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } },
+    setInbox: function (l) { try { localStorage.setItem(INBOX, JSON.stringify(l)); } catch (e) { /* ignore */ } },
+    clearInbox: function () { try { localStorage.removeItem(INBOX); } catch (e) { /* ignore */ } },
     profileType: function () { var p = Store.profiles().list.filter(function (x) { return x.id === active; })[0]; return p ? p.type : 'business'; },
     setProfileType: function (t) {
       var r = readReg(); if (!r) return; r.list.forEach(function (x) { if (x.id === active) x.type = t; }); writeReg(r);

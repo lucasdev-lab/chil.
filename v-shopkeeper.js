@@ -2,7 +2,7 @@
    Also: the big PIN pad with a Go button. */
 (function () {
   var C = window.Chil, U = C.U, S = C.Store, A = C.A;
-  var KEY = 'chil.sk', ROLE = 'chil.role', GR = 'chil.grants';
+  var KEY = 'chil.sk', ROLE = 'chil.role', GR = 'chil.grants', SPACE = 'chil.space', REM = 'chil.remember';
   function jget(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function jset(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } }
 
@@ -10,7 +10,7 @@
   A.pinPad = function (o) {
     A.screen('', '<div class="pad" style="justify-content:center">' + (o.logo ? '<div class="center">' + C.Logo.icon(56) + '</div>' : '') + '<h2 class="center" style="margin-top:12px">' + U.esc(o.title) + '</h2><p class="mute center">' + U.esc(o.sub || 'Type your password, then press Go') + '</p>' +
       '<label class="f">Password</label><input class="in" id="pw-in" type="password" autocomplete="off" autocapitalize="off" maxlength="60">' +
-      '<label class="chk"><input type="checkbox" id="pw-show"> Show password</label><div class="err" id="pin-err" style="min-height:22px"></div>' +
+      '<label class="chk"><input type="checkbox" id="pw-show"> Show password</label>' + (o.keep ? '<label class="chk"><input type="checkbox" id="pw-keep"> Keep me signed in on this phone</label>' : '') + '<div class="err" id="pin-err" style="min-height:22px"></div>' +
       '<button type="button" class="btn block pin-go" id="pin-go" style="min-height:56px">Go</button>' +
       '<div class="center">' + (o.back ? '<button type="button" class="hint" id="pin-back" style="text-decoration:underline;margin-top:8px">' + U.esc(o.back.label) + '</button>' : '') + (o.extra || '') + '</div></div>', function (root) {
       var inp = U.$('#pw-in', root), go = U.$('#pin-go', root), err = U.$('#pin-err', root), busy = false;
@@ -18,7 +18,7 @@
       function submit() {
         if (busy) return; if (!inp.value) { err.textContent = 'Type your password first.'; return; }
         busy = true; go.textContent = 'Checking...'; err.textContent = '';
-        Promise.resolve(o.submit(inp.value)).then(function (res) {
+        Promise.resolve(o.submit(inp.value, !!(U.$('#pw-keep', root) && U.$('#pw-keep', root).checked))).then(function (res) {
           busy = false; go.textContent = 'Go'; if (res === true) return;
           inp.value = ''; err.textContent = typeof res === 'string' ? res : 'Wrong password. Try again.'; inp.focus();
         }, function () { busy = false; go.textContent = 'Go'; err.textContent = 'Something went wrong. Try again.'; });
@@ -34,7 +34,9 @@
   /* ---------- shopkeeper state on this phone ---------- */
   function load() { return jget(KEY, null); }
   var SK = C.SK = {
-    active: function () { var s = load(); return !!(s && s.on); },
+    space: function () { try { var v = localStorage.getItem(SPACE) || localStorage.getItem(ROLE) || ''; return v === 'staff' ? 'shopkeeper' : v; } catch (e) { return ''; } },
+    has: function () { return !!load(); },
+    active: function () { var s = load(); return !!(s && s.on && SK.space() === 'shopkeeper'); },
     blocked: function () { var s = load(); return !!(s && s.blocked); },
     status: function () { var s = load() || {}; return s.shops && s.shops.length ? 'ok' : s.everJoined ? 'ended' : 'waiting'; },
     name: function () { var s = load() || {}; return s.name || ''; },
@@ -46,7 +48,8 @@
       return Object.keys(by).map(function (k) { return by[k]; });
     },
     joined: function (job) { var s = load(); if (!s) return; (s.shops || []).forEach(function (x) { if (x.owner === job.owner) x.fresh = false; }); jset(KEY, s); },
-    start: function (email) { jset(KEY, { on: true, email: String(email).toLowerCase(), shops: [], blocked: false, everJoined: false, name: '' }); try { localStorage.setItem(ROLE, 'shopkeeper'); } catch (e) { /* ignore */ } },
+    start: function (email) { SK.logging = false; var o = load() || {}; jset(KEY, { on: true, email: String(email).toLowerCase(), shops: o.shops || [], blocked: false, everJoined: !!o.everJoined, name: o.name || '' }); SK.setSpace('shopkeeper'); },
+    setSpace: function (sp) { try { localStorage.setItem(SPACE, sp); localStorage.setItem(ROLE, sp); } catch (e) { /* ignore */ } },
     // Take what the owners say (the list of grants) and make this phone match it. Returns true when the shops on the phone changed.
     apply: function (grants) {
       var s = load(); if (!s) return false;
@@ -82,29 +85,70 @@
     leave: function () {
       var s = load() || {};
       (s.shops || []).forEach(function (x) { S.dropProfile(x.local); });
-      try { localStorage.removeItem(KEY); localStorage.removeItem(ROLE); } catch (e) { /* ignore */ }
-      C.Cloud.signOut(); location.reload();
+      try { localStorage.removeItem(KEY); localStorage.removeItem('chil.sk.inbox'); } catch (e) { /* ignore */ }
+      C.Cloud.signOut();
+      var hasOwner = S.allProfiles().some(function (p) { return !p.remote; });
+      try { if (hasOwner) localStorage.setItem(SPACE, 'owner'); else { localStorage.removeItem(SPACE); localStorage.removeItem(ROLE); } } catch (e) { /* ignore */ }
+      location.reload();
+    },
+    // Make sure the shop that is open belongs to the space we are in.
+    align: function () {
+      var sp = SK.space() || 'owner', want = sp === 'shopkeeper';
+      var P = S.allProfiles(), cur = S.profiles().active, curP = P.filter(function (p) { return p.id === cur; })[0];
+      if (curP && !!curP.remote === want) return false;
+      var t = P.filter(function (p) { return !!p.remote === want; })[0]; if (!t) return false;
+      S.switchTo(t.id); S.init(); return true;
+    },
+    switchTo: function (sp) {
+      try { localStorage.setItem(SPACE, sp); localStorage.setItem(ROLE, sp); sessionStorage.removeItem('chil.last'); sessionStorage.setItem('chil.picked', '1'); } catch (e) { /* ignore */ }
+      var want = sp === 'shopkeeper', t = S.allProfiles().filter(function (p) { return !!p.remote === want; })[0]; if (t) S.switchTo(t.id);
+      location.reload();
     }
   };
 
+  S.setSpaceFilter(function (p) { return SK.space() === 'shopkeeper' ? !!p.remote : !p.remote; });
+
   /* ---------- who are you? (first time on a phone) ---------- */
+  // Ask which space to open when this phone has none chosen yet, or the person did not tick "Remember my choice".
   SK.needRole = function () {
-    var r = null; try { r = localStorage.getItem(ROLE); } catch (e) { r = null; }
-    if (r) return false;
-    return !(S.D.settings && S.D.settings.setupDone) && !S.D.tx.length;
+    var sp = SK.space(), rem = ''; try { rem = localStorage.getItem(REM); if (rem === null) rem = '1'; } catch (e) { rem = '1'; }
+    if (!sp) { if (S.D.settings && S.D.settings.setupDone && !(S.allProfiles().some(function (p) { return p.remote; }))) { SK.setSpace('owner'); try { localStorage.setItem(REM, '1'); } catch (e) { /* ignore */ } return false; } return true; }
+    if (rem === '1') return false;
+    try { return !sessionStorage.getItem('chil.picked'); } catch (e) { return false; }
+  };
+  A.spaceList = function () {
+    var out = [{ id: 'owner', name: 'Business owner', note: 'My own business and shops' }];
+    out.push({ id: 'shopkeeper', name: 'Shopkeeper', note: SK.has() ? 'Run the shops an owner gave me' : 'Log in with the email an owner added' });
+    return out;
   };
   A.roleScreen = function (ownerNext) {
+    var rem = true; try { rem = (localStorage.getItem(REM) || '1') === '1'; } catch (e) { rem = true; }
     A.screen('', '<div class="pad center" style="justify-content:center">' + C.Logo.icon(64) + '<h2 style="margin-top:14px">How will you use Chil?</h2><div style="width:100%;max-width:340px;margin-top:6px">' +
-      '<button class="menu-it" data-r="owner"><span class="grow"><b>I am the Owner</b><small>I own the business</small></span><span class="chev">›</span></button>' +
-      '<button class="menu-it" data-r="shopkeeper"><span class="grow"><b>I am a Shopkeeper</b><small>The owner added my email</small></span><span class="chev">›</span></button></div></div>', function (root) {
-      U.$$('[data-r]', root).forEach(function (b) { b.onclick = function () { var r = b.getAttribute('data-r'); if (r === 'owner') { try { localStorage.setItem(ROLE, 'owner'); } catch (e) { /* ignore */ } ownerNext(); } else A.skLogin('in'); }; });
+      A.spaceList().map(function (x) { return '<button class="menu-it" data-r="' + x.id + '"><span class="grow"><b>' + x.name + '</b><small>' + x.note + '</small></span><span class="chev">›</span></button>'; }).join('') +
+      '<label class="chk" style="justify-content:center;margin-top:10px"><input type="checkbox" id="rm"' + (rem ? ' checked' : '') + '> Remember my choice on this phone</label></div></div>', function (root) {
+      U.$$('[data-r]', root).forEach(function (b) {
+        b.onclick = function () {
+          var r = b.getAttribute('data-r'); try { localStorage.setItem(REM, U.$('#rm', root).checked ? '1' : '0'); sessionStorage.setItem('chil.picked', '1'); } catch (e) { /* ignore */ }
+          if (r === 'owner') { SK.setSpace('owner'); if (SK.align()) { location.reload(); return; } ownerNext(); }
+          else if (SK.has() && SK.status() !== 'waiting') SK.switchTo('shopkeeper');
+          else A.skLogin('in');
+        };
+      });
+    });
+  };
+  // Switch between the spaces kept on this phone
+  A.switchSpaceSheet = function () {
+    var cur = SK.space() || 'owner';
+    A.sheet('<h2>Switch</h2>' + A.spaceList().map(function (x) { return '<button class="menu-it" data-sp="' + x.id + '"><span class="grow"><b>' + x.name + (x.id === cur ? ' (open now)' : '') + '</b><small>' + x.note + '</small></span><span class="chev">›</span></button>'; }).join('') +
+      '<p class="hint">Each space keeps its own records and its own login. Nothing is mixed.</p>', function (b) {
+      U.$$('[data-sp]', b).forEach(function (x) { x.onclick = function () { var id = x.getAttribute('data-sp'); A.closeSheet(); if (id === cur) return; if (id === 'shopkeeper' && !SK.has()) { A.skLogin('in'); return; } SK.switchTo(id); }; });
     });
   };
 
   /* ---------- shopkeeper log in ---------- */
   function field(id, label, type, ph, extra) { return '<label class="f">' + label + '</label><input class="in" id="' + id + '" type="' + type + '" ' + (extra || '') + ' placeholder="' + (ph || '') + '">'; }
   A.skLogin = function (mode) {
-    var up = mode === 'up';
+    var up = mode === 'up'; SK.logging = true;
     if (!C.Cloud || !C.Cloud.enabled()) {
       A.screen('', '<div class="pad center" style="justify-content:center"><h2>Cloud is not switched on</h2><p class="mute">This app was not set up with the cloud yet. Ask the owner.</p><button class="btn" id="b">Back</button></div>', function (r) { U.$('#b', r).onclick = function () { try { localStorage.removeItem(ROLE); } catch (e) { /* ignore */ } location.reload(); }; });
       return;
@@ -120,7 +164,7 @@
       var err = U.$('#sk-err', root), em = U.$('#sk-em', root), pw = U.$('#sk-pw', root);
       U.$('#sk-show', root).onchange = function () { pw.type = this.checked ? 'text' : 'password'; };
       U.$('#sk-sw', root).onclick = function () { A.skLogin(up ? 'in' : 'up'); };
-      U.$('#sk-back', root).onclick = function () { try { localStorage.removeItem(ROLE); } catch (e) { /* ignore */ } location.reload(); };
+      U.$('#sk-back', root).onclick = function () { try { sessionStorage.removeItem('chil.picked'); if (!SK.has() && !S.allProfiles().some(function (p) { return !p.remote; })) { localStorage.removeItem(ROLE); localStorage.removeItem(SPACE); } else { SK.setSpace(SK.space() || 'owner'); } } catch (e) { /* ignore */ } location.reload(); };
       var fg = U.$('#sk-fg', root); if (fg) fg.onclick = function () { if (!em.value.trim()) { err.textContent = 'Type your email first.'; return; } C.Cloud.reset(em.value.trim()).then(function () { err.style.color = 'inherit'; err.textContent = 'We sent you an email to reset your password.'; }, function (e) { err.style.color = ''; err.textContent = C.Cloud.friendly(e); }); };
       U.$('#sk-go', root).onclick = function () {
         var e1 = em.value.trim(), p1 = pw.value; err.style.color = ''; err.textContent = '';
@@ -238,7 +282,100 @@
   /* ---------- the shopkeeper's own extras ---------- */
   var oh = A.V.home;
   A.V.home = {
-    html: function () { return oh.html() + (SK.active() ? '<div class="gap"></div><button class="btn ghost block" id="sk-out">Log out of this phone</button>' : ''); },
-    mount: function (root) { oh.mount(root); var o = U.$('#sk-out', root); if (o) o.onclick = function () { A.confirm('Log out?', 'Your shops are taken off this phone. They stay safe with the owner. Log in again any time.', 'Log out', function () { SK.leave(); }); }; }
+    html: function () { return oh.html() + (SK.active() ? '<div class="gap"></div><button class="btn ghost block" id="sk-sw2">Switch space</button><div class="gap"></div><button class="btn ghost block" id="sk-out">Log out of this phone</button>' : ''); },
+    mount: function (root) { oh.mount(root); var sw2 = U.$('#sk-sw2', root); if (sw2) sw2.onclick = function () { A.switchSpaceSheet(); }; var o = U.$('#sk-out', root); if (o) o.onclick = function () { A.confirm('Log out?', 'Your shops are taken off this phone. They stay safe with the owner. Log in again any time.', 'Log out', function () { SK.leave(); }); }; }
+  };
+
+  /* ---------- Money messages on a shopkeeper's phone: wait in a private inbox, tag, then go to a shop ---------- */
+  var RULEK = 'chil.sk.rules';
+  function rules() { return jget(RULEK, {}); }
+  function rk(r) { return r.dir + '|' + U.key(r.name); }
+  SK.shops = function () { return S.profiles().list; };
+  function intoShop(shop, fn) { return shop === S.profiles().active ? fn() : S.peek(shop, fn); }
+  A.intakeMerge = function (records) {
+    var P = C.Parser;
+    if (!SK.active()) return P.mergeNew(S.D.tx, records);
+    var have = S.inbox().slice();
+    S.profiles().list.forEach(function (p) { have = have.concat(p.id === S.profiles().active ? S.D.tx : S.peek(p.id, function () { return S.D.tx.slice(); })); });
+    var ms = P.mergeNew(have, records); ms.all = null; return ms;
+  };
+  SK.route = function (r, conf, tag, shop) {
+    var inbox = S.inbox(), i = -1;
+    inbox.forEach(function (x, k) { if (x.code === r.code) i = k; });
+    var who = SK.name() || 'Shopkeeper';
+    if (conf === 'notbiz') {
+      if (r.dir === 'in' && shop) intoShop(shop, function () { var o = S.D.ops; o.alerts = o.alerts || []; o.alerts.push({ id: U.uid(), type: 'flag', name: r.name || 'Someone', amount: r.amount, date: r.date, by: who, at: Date.now(), seen: false }); S.commit('ops'); });
+      if (i >= 0) { inbox[i].conf = 'notbiz'; S.setInbox(inbox); }
+      return;
+    }
+    var rec = JSON.parse(JSON.stringify(r)); delete rec.conf; rec.by = who;
+    intoShop(shop, function () { S.D.tx.push(rec); C.Ops.confirm(rec, conf, tag); });
+    if (i >= 0) { inbox.splice(i, 1); S.setInbox(inbox); }
+  };
+  A.intakeSave = function (added) {
+    var list = added.filter(function (r) { return r.dir === 'in' || r.dir === 'out'; });
+    S.setInbox(S.inbox().concat(list));
+    var ru = rules(), n = 0, ids = SK.shops().map(function (x) { return x.id; });
+    list.forEach(function (r) { var x = ru[rk(r)]; if (x && ids.indexOf(x.shop) >= 0) { SK.route(r, x.conf, x.tag, x.shop); n++; } });
+    return n;
+  };
+  function waiting() { return S.inbox().filter(function (r) { return !r.conf; }).sort(function (a, b) { return (b.ts || '') < (a.ts || '') ? -1 : 1; }); }
+  A.skTag = function (list) {
+    var r = list[0], inn = r.dir === 'in', many = list.length > 1, shops = SK.shops(), always = false, cur = null, tg = null;
+    var opts = inn ? [['sale', 'A sale', 'A customer paid'], ['debt', 'Paid an old debt', 'Credit they owed'], ['notbiz', 'Not business', 'Not for the shop. The owner is shown it.']]
+      : [['expense', 'A shop cost', 'Rent, transport, wages…'], ['stock', 'Stock I bought', 'For the shop'], ['notbiz', 'Not business', 'My own. Private, nobody sees it.']];
+    var tot = list.reduce(function (t, x) { return t + x.amount; }, 0);
+    A.sheet('<h2>' + (many ? list.length + ' payments' : U.esc(r.name)) + '</h2><p class="mute">' + (inn ? 'Received' : 'Sent') + ' KSh ' + U.money2(tot) + '</p>' +
+      (many ? '' : '<label class="always"><input type="checkbox" id="al"> <span>Always do this for <b>' + U.esc(r.name) + '</b></span></label>') +
+      '<div class="picks" id="sk-pk">' + opts.map(function (o) { return '<button class="pick" data-o="' + o[0] + '"><b>' + o[1] + '</b><small>' + o[2] + '</small></button>'; }).join('') + '</div>' +
+      '<div id="cats" class="hide"><label class="f">Which shop cost?</label><div class="chips" id="cats-c"></div></div>', function (b) {
+      function finish(shop) {
+        list.forEach(function (x) { SK.route(x, cur, tg, shop); });
+        if (!many && always) { var ru = rules(); ru[rk(r)] = { conf: cur, tag: tg, shop: shop }; jset(RULEK, ru); }
+        A.closeSheet(); A.shell(); A.refresh(); U.toast(many ? list.length + ' payments tagged' : 'Saved');
+      }
+      function after() {
+        if (cur === 'notbiz' && !inn) { finish(null); return; }
+        if (shops.length < 2) { finish(shops[0] && shops[0].id); return; }
+        b.innerHTML = '<h2>Which shop?</h2>' + (cur === 'notbiz' ? '<p class="mute">The owner will see that KSh ' + U.money2(tot) + ' received was marked Not business.</p>' : '') +
+          shops.map(function (s) { return '<button class="menu-it" data-sh="' + s.id + '"><span class="grow"><b>' + U.esc(s.name) + '</b></span><span class="chev">›</span></button>'; }).join('');
+        U.$$('[data-sh]', b).forEach(function (x) { x.onclick = function () { finish(x.getAttribute('data-sh')); }; });
+      }
+      U.$$('[data-o]', b).forEach(function (x) {
+        x.onclick = function () {
+          always = !!(U.$('#al', b) && U.$('#al', b).checked); cur = x.getAttribute('data-o');
+          if (cur === 'expense') {
+            U.$('#cats-c', b).innerHTML = C.Ops.EXP_CATS.map(function (c) { return '<button class="chip" data-c="' + c + '">' + c + '</button>'; }).join('');
+            U.$('#cats', b).classList.remove('hide');
+            U.$$('[data-c]', b).forEach(function (y) { y.onclick = function () { tg = y.getAttribute('data-c'); after(); }; });
+          } else after();
+        };
+      });
+    });
+  };
+  var om = A.V.money, sel = {};
+  A.V.money = {
+    html: function () {
+      if (!SK.active()) return om.html();
+      var w = waiting(), h = '<h1 class="page-title">Money</h1><p class="sub">Messages read on this phone wait here, only you can see them. Tag each one, then it goes to its shop. Money received and marked Not business is shown to the owner.</p>' +
+        '<button class="btn block" id="sm-add">Add messages</button><div class="gap"></div>';
+      if (!w.length) return h + '<div class="empty"><b>Nothing waiting</b>New money messages show here.</div>';
+      h += '<div class="row"><button class="btn small" id="sm-tag">Tag</button><button class="btn small ghost" id="sm-rest">Tag the rest</button></div><div class="gap"></div>';
+      return h + w.map(function (r) { return '<div class="list-item"><label class="chk"><input type="checkbox" data-k="' + U.esc(r.code) + '"' + (sel[r.code] ? ' checked' : '') + '></label><div class="grow"><b>' + U.esc(r.name || '') + '</b><small>' + U.fmtDay(r.date) + ' ' + U.time12(r.time) + '</small></div><b class="num ' + (r.dir === 'in' ? 'pos' : 'neg') + '">' + (r.dir === 'in' ? '+' : '-') + U.money2(r.amount) + '</b></div>'; }).join('');
+    },
+    mount: function (root) {
+      if (!SK.active()) { if (om.mount) om.mount(root); return; }
+      var add = U.$('#sm-add', root); if (add) add.onclick = function () { A.V.add.open(); };
+      U.$$('[data-k]', root).forEach(function (c) { c.onchange = function () { sel[c.getAttribute('data-k')] = c.checked; }; });
+      function go(l) {
+        if (!l.length) { U.toast('Tick the payments first'); return; }
+        var ins = l.filter(function (x) { return x.dir === 'in'; }), outs = l.filter(function (x) { return x.dir === 'out'; });
+        sel = {};
+        if (ins.length && outs.length) { A.sheet('<h2>Which first?</h2><button class="btn block" id="a1">Money received (' + ins.length + ')</button><div class="gap"></div><button class="btn block ghost" id="a2">Money sent (' + outs.length + ')</button>', function (b) { U.$('#a1', b).onclick = function () { A.closeSheet(); setTimeout(function () { A.skTag(ins); }, 250); }; U.$('#a2', b).onclick = function () { A.closeSheet(); setTimeout(function () { A.skTag(outs); }, 250); }; }); }
+        else A.skTag(l);
+      }
+      var t = U.$('#sm-tag', root); if (t) t.onclick = function () { go(waiting().filter(function (r) { return sel[r.code]; })); };
+      var rs = U.$('#sm-rest', root); if (rs) rs.onclick = function () { go(waiting()); };
+    }
   };
 })();

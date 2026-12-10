@@ -28,10 +28,11 @@
     if (!out.length) { if (opts.manual) U.toast('No new messages from your senders'); return; }
     var text = out.map(function (m) { return m.b; }).join('\n\n');
     var res = P.parseMessages(text, c.sim || 1);
-    var ms = P.mergeNew(S.D.tx, res.records);
+    var ms = A.intakeMerge ? A.intakeMerge(res.records) : P.mergeNew(S.D.tx, res.records);
     var maxd = c.since || 0; out.forEach(function (m) { if (m.d > maxd) maxd = m.d; });
     if (!ms.added.length) { c.since = maxd; S.commit('settings'); if (opts.manual) U.toast('Nothing new. Everything is already added.'); return; }
     if (A.fairBlocked && A.fairBlocked()) return;
+    if (C.SK && C.SK.active()) { var nn = A.intakeSave(ms.added); c.since = maxd; S.commit('settings'); U.toast(ms.added.length + ' new message' + (ms.added.length > 1 ? 's' : '') + ' waiting in Money', 3800); if (!U.$('#screen-host .screen') && !U.$('#sheet.open')) A.refresh(); return; }
     var n = A.applyRules(ms.added);
     S.D.tx = ms.all; S.D.settings.lastImportAt = U.todayISO(); c.since = maxd;
     S.commit('tx', 'settings');

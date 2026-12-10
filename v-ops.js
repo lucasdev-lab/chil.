@@ -200,8 +200,8 @@
   function confirmSheet(rs) {
     var many = Array.isArray(rs), list = many ? rs : [rs], r = list[0], inn = r.dir === 'in', always = false;
     var rule = S.D.rules['conf|' + r.dir + '|' + U.key(r.name)];
-    var opts = inn ? [['sale', 'A sale', 'A customer paid me'], ['debt', 'Paid an old debt', 'Credit they owed me'], ['capital', 'I put it in the business', 'My own money brought in'], ['own', 'My own money', 'Moving between my accounts'], ['other', 'Something else', 'Loan, gift, other']]
-      : [['expense', 'A business cost', 'Rent, transport, wages…'], ['stock', 'Stock I bought', 'Already in my stock list'], ['home', 'Personal spending', 'Food, transport, home…'], ['savings', 'Savings', 'Money I set aside'], ['own', 'My own money', 'Moving between my accounts']];
+    var opts = inn ? [['sale', 'A sale', 'A customer paid me'], ['debt', 'Paid an old debt', 'Credit they owed me'], ['capital', 'I put it in the business', 'My own money brought in'], ['own', 'My own money', 'Moving between my accounts'], ['other', 'Something else', 'Loan, gift, other'], ['notbiz', 'Not business', 'Hidden from all records']]
+      : [['expense', 'A business cost', 'Rent, transport, wages…'], ['stock', 'Stock I bought', 'Already in my stock list'], ['home', 'Personal spending', 'Food, transport, home…'], ['savings', 'Savings', 'Money I set aside'], ['own', 'My own money', 'Moving between my accounts'], ['notbiz', 'Not business', 'Hidden from all records']];
     var guess = rule && rule.conf; if (!guess && !inn && !many && S.D.ops.moves.some(function (m) { return m.type === 'in' && m.paid === 'mpesa' && m.date === r.date && Math.abs(m.cost - r.amount) < 1; })) guess = 'stock';
     var head = many ? list.length + ' payments' : U.esc(r.name), sub = many ? (inn ? 'All received' : 'All sent') + ' · KSh ' + U.money2(list.reduce(function (t, x) { return t + x.amount; }, 0)) : (inn ? 'Received' : 'Sent') + ' KSh ' + U.money2(r.amount) + ' · ' + U.fmtDay(r.date) + ' ' + U.time12(r.time);
     A.sheet('<h2>' + head + '</h2><p class="mute">' + sub + '</p>' +
@@ -211,7 +211,21 @@
       '<div id="cats" class="hide"><label class="f" id="cats-l">Category</label><div class="chips" id="cats-c"></div><div class="row" style="margin-top:8px"><input class="in grow" id="cats-x" placeholder="Or type your own"><button class="btn small" id="cats-u">Use</button></div></div>',
       function (b) {
         var cur = null;
-        function done(conf, tag) {
+        function done(conf, tag, shop) {
+          var shops = S.profiles().list.filter(function (p) { return p.type === 'business'; });
+          if (shop === undefined && conf !== 'notbiz' && conf !== 'own' && shops.length > 1) {
+            b.innerHTML = '<h2>Which shop?</h2>' + shops.map(function (s2) { return '<button class="menu-it" data-sh="' + s2.id + '"><span class="grow"><b>' + U.esc(s2.name) + '</b></span><span class="chev">›</span></button>'; }).join('');
+            U.$$('[data-sh]', b).forEach(function (x) { x.onclick = function () { done(conf, tag, x.getAttribute('data-sh')); }; });
+            return;
+          }
+          if (shop && shop !== S.profiles().active) {
+            list.forEach(function (x) {
+              var rec = JSON.parse(JSON.stringify(x)); delete rec.conf;
+              S.peek(shop, function () { S.D.tx.push(rec); O.confirm(rec, conf, tag); });
+              S.D.tx = S.D.tx.filter(function (y) { return y !== x; });
+            });
+            S.commit('tx'); A.closeSheet(); A.shell(); A.refresh(); U.toast('Saved to ' + (shops.filter(function (q) { return q.id === shop; })[0] || {}).name); return;
+          }
           list.forEach(function (x) { O.confirm(x, conf, tag); });
           if (!many && conf !== 'own') { S.D.rules['conf|' + r.dir + '|' + U.key(r.name)] = { conf: conf, tag: tag || null, auto: always }; S.commit('rules'); }
           A.closeSheet(); A.shell(); A.refresh(); U.toast(many ? list.length + ' payments classified' : 'Saved');

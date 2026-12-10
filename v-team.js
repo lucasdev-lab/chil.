@@ -7,8 +7,8 @@
   /* ---------- who is using Chil ---------- */
   function team() { return S.team(); }
   function teamOn() { var t = team(); return !!(t.ownerPin && t.staff.length); }
-  function session() { try { return JSON.parse(sessionStorage.getItem(WHO) || 'null'); } catch (e) { return null; } }
-  function setSession(x) { try { if (x) sessionStorage.setItem(WHO, JSON.stringify(x)); else sessionStorage.removeItem(WHO); } catch (e) { /* ignore */ } }
+  function session() { try { return JSON.parse(sessionStorage.getItem(WHO) || localStorage.getItem(WHO) || 'null'); } catch (e) { return null; } }
+  function setSession(x, keep) { try { if (x) { sessionStorage.setItem(WHO, JSON.stringify(x)); if (keep) localStorage.setItem(WHO, JSON.stringify(x)); } else { sessionStorage.removeItem(WHO); localStorage.removeItem(WHO); } } catch (e) { /* ignore */ } }
   A.role = function () {
     if (C.SK && C.SK.active()) return C.SK.blocked() ? 'locked' : 'staff';
     if (!teamOn()) return 'owner';
@@ -30,8 +30,8 @@
 
   A.whoScreen = function (done) {
     var t = team(), pick = null, pin = '';
-    function afterLogin(w) {
-      setSession(w); var sh = w.role === 'staff' ? A.who().shops.filter(function (id) { return !shopPaused(id); }) : null;
+    function afterLogin(w, keep) {
+      setSession(w, keep); var sh = w.role === 'staff' ? A.who().shops.filter(function (id) { return !shopPaused(id); }) : null;
       if (w.role === 'staff' && !sh.length) { setSession(null); A.screen('', '<div class="pad center" style="justify-content:center"><h2>Shop paused</h2><p class="mute">Your shop is paused by the owner. Please talk to the owner.</p><button class="btn" id="b">Back</button></div>', function (r) { U.$('#b', r).onclick = function () { A.whoScreen(); }; }); return; }
       // staff land in one of their shops
       if (sh && sh.length && sh.indexOf(S.profiles().active) < 0) { if (S.switchTo(sh[0])) { try { sessionStorage.removeItem('chil.last'); } catch (e) { /* ignore */ } location.reload(); return; } }
@@ -39,7 +39,7 @@
     }
     function list() {
       A.screen('', '<div class="pad center" style="justify-content:center">' + C.Logo.icon(64) + '<h2 style="margin-top:14px">Who is using Chil?</h2><div style="width:100%;max-width:320px">' +
-        '<button class="menu-it" data-w="owner"><span class="grow"><b>I am the Owner</b><small>Sees everything</small></span><span class="chev">›</span></button>' +
+        '<button class="menu-it" data-w="owner"><span class="grow"><b>I am the Business owner</b><small>Sees everything</small></span><span class="chev">›</span></button>' +
         '<button class="menu-it" data-w="staff"><span class="grow"><b>I am Staff</b><small>Enters sales, cash used and stock</small></span><span class="chev">›</span></button></div></div>', function (root) {
         U.$$('[data-w]', root).forEach(function (b) { b.onclick = function () { if (b.getAttribute('data-w') === 'owner') { pick = 'owner'; pin = ''; keypad(''); } else names(); }; });
       });
@@ -52,7 +52,7 @@
       });
     }
     function keypad(msg) {
-      var nm = pick === 'owner' ? 'Owner' : (t.staff.filter(function (x) { return x.id === pick; })[0] || {}).name;
+      var nm = pick === 'owner' ? 'Business owner' : (t.staff.filter(function (x) { return x.id === pick; })[0] || {}).name;
       A.pinPad({
         title: nm, sub: msg || 'Type your password, then press Go', back: { label: 'Back', fn: list },
         extra: (pick === 'owner' && C.Cloud && C.Cloud.signedIn && C.Cloud.signedIn() ? '<button type="button" class="hint" id="pin-mail" style="text-decoration:underline;margin-top:6px">Forgot it? Log in with my email</button>' : ''),
@@ -69,9 +69,10 @@
             });
           };
         },
-        submit: function (pin) {
+        keep: true,
+        submit: function (pin, keep) {
           var stored = pick === 'owner' ? t.ownerPin : (t.staff.filter(function (x) { return x.id === pick; })[0] || {}).pin;
-          return checkPin(pin, stored).then(function (ok) { if (ok) { afterLogin({ role: pick === 'owner' ? 'owner' : 'staff', id: pick }); return true; } return 'Wrong password. Try again.'; });
+          return checkPin(pin, stored).then(function (ok) { if (ok) { afterLogin({ role: pick === 'owner' ? 'owner' : 'staff', id: pick }, keep); return true; } return 'Wrong password. Try again.'; });
         }
       });
     }
@@ -90,8 +91,9 @@
   A.V.home = {
     html: function () {
       if (A.role() !== 'staff') {
-        var ua = O.unseenAlerts(), ac = ua.length ? '<div class="card need"><b>' + ua.map(function (a) { return U.esc(a.name); }).slice(0, 3).join(', ') + (ua.length > 3 ? ' and ' + (ua.length - 3) + ' more' : '') + ' finished' + (ua[0].by ? ' (' + U.esc(ua[0].by) + ' marked it)' : '') + '</b><button class="go alt" data-gonotes="1">See</button></div>' : '';
-        return ac + ownHome.html() + moneyCard();
+        var fl = O.unseenAlerts().filter(function (a) { return a.type === 'flag'; }), fc = fl.length ? '<div class="card need" style="border-left:4px solid #d32f2f"><b style="color:#d32f2f">' + fl.length + ' received payment' + (fl.length > 1 ? 's' : '') + ' marked Not business by a shopkeeper</b><button class="go alt" data-gonotes="1">See</button></div>' : '';
+        var ua = O.unseenAlerts().filter(function (a) { return a.type !== 'flag'; }), ac = ua.length ? '<div class="card need"><b>' + ua.map(function (a) { return U.esc(a.name); }).slice(0, 3).join(', ') + (ua.length > 3 ? ' and ' + (ua.length - 3) + ' more' : '') + ' finished' + (ua[0].by ? ' (' + U.esc(ua[0].by) + ' marked it)' : '') + '</b><button class="go alt" data-gonotes="1">See</button></div>' : '';
+        return fc + ac + ownHome.html() + moneyCard();
       }
       var t = U.todayISO(), o = S.D.ops, d = O.day(t), n = o.days[t] ? o.days[t].sales.length : 0;
       var low = o.items.filter(function (i) { return i.qty <= 0; }).length;

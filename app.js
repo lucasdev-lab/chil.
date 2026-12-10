@@ -53,7 +53,7 @@
         else afterActivation();
       }
       function gate() {
-        var SK = C.SK;
+        var SK = C.SK; if (SK && SK.align) { try { SK.align(); } catch (e) { /* ignore */ } }
         if (SK && SK.active()) { if (SK.blocked()) A.skBlocked(); else if (SK.status() !== 'ok') A.skWaiting(); else start(); return; }
         if (SK && SK.needRole()) { A.roleScreen(ownerPath); return; }
         ownerPath();

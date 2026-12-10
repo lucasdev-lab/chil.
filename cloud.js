@@ -8,7 +8,8 @@
   function fb() { var f = CFG.FIREBASE || {}; return f.apiKey && f.projectId ? f : null; }
   function get(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function put(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } }
-  function auth() { return get(AUTH, null); }
+  function AK() { return C.SK && (C.SK.logging || (C.SK.active && C.SK.active())) ? AUTH + '.sk' : AUTH; }
+  function auth() { return get(AK(), null); }
   var Cloud = C.Cloud = { enabled: function () { return !!fb(); }, user: function () { var a = auth(); return a ? { uid: a.uid, email: a.email } : null; }, lastSync: function () { return last; } };
 
   function post(url, body, form) {
@@ -17,7 +18,7 @@
   }
   function save(j, email) {
     var a = { uid: j.localId || j.user_id, email: email || (auth() || {}).email, idToken: j.idToken || j.id_token, refreshToken: j.refreshToken || j.refresh_token, exp: Date.now() + ((+j.expiresIn || +j.expires_in || 3600) - 120) * 1000 };
-    put(AUTH, a); return a;
+    put(AK(), a); return a;
   }
   function friendly(e) {
     var c = String(e && e.code || e && e.message || '');
@@ -32,7 +33,7 @@
   Cloud.signUp = function (email, pw) { var f = fb(); return post('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + f.apiKey, { email: email, password: pw, returnSecureToken: true }).then(function (j) { return save(j, email); }); };
   Cloud.signIn = function (email, pw) { var f = fb(); return post('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + f.apiKey, { email: email, password: pw, returnSecureToken: true }).then(function (j) { return save(j, email); }); };
   Cloud.reset = function (email) { var f = fb(); return post('https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=' + f.apiKey, { requestType: 'PASSWORD_RESET', email: email }); };
-  Cloud.signOut = function () { try { localStorage.removeItem(AUTH); localStorage.removeItem(SY); localStorage.removeItem(RH); localStorage.removeItem('chil.cloud.init'); } catch (e) { /* ignore */ } };
+  Cloud.signOut = function () { try { localStorage.removeItem(AK()); if (AK() === AUTH) { localStorage.removeItem(SY); localStorage.removeItem(RH); localStorage.removeItem('chil.cloud.init'); } } catch (e) { /* ignore */ } };
   function token() {
     var a = auth(); if (!a) return Promise.reject(new Error('NOT_SIGNED_IN'));
     if (Date.now() < a.exp) return Promise.resolve(a);
@@ -122,7 +123,7 @@
       return post('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + fb().apiKey, { idToken: a.idToken }).then(function (j) {
         var v = !!(j.users && j.users[0] && j.users[0].emailVerified);
         if (!v) return false;
-        var x = auth(); x.exp = 0; put(AUTH, x);   // fetch a fresh pass that says "verified"
+        var x = auth(); x.exp = 0; put(AK(), x);   // fetch a fresh pass that says "verified"
         return token().then(function () { return true; });
       });
     });
@@ -161,6 +162,7 @@
   function localItems() {
     var items = [], ts = get(TS, {});
     var reg = ''; try { reg = localStorage.getItem(S.regKey) || ''; } catch (e) { reg = ''; }
+    try { var rj = JSON.parse(reg); rj.list = rj.list.filter(function (p) { return !p.remote; }); reg = JSON.stringify(rj); } catch (e) { /* keep as is */ }
     if (reg) { var changed = get(RH, '') !== regSig(reg); items.push({ id: 'reg__profiles', cid: 'reg__profiles', raw: reg, lt: changed ? (ts['reg'] || Date.now()) : (ts['reg'] || 0), reg: true }); }
     profIds().forEach(function (pid) {
       S.keyNames().forEach(function (k) {
@@ -207,7 +209,7 @@
         var info = remote[it.cid];
         return pullItem(a, it.cid, info).then(function (raw) {
           if (raw == null) return;
-          if (it.reg) { try { var ro = JSON.parse(raw); ro.active = S.profiles().active; if (!ro.list.some(function (x) { return x.id === ro.active; })) ro.active = ro.list[0].id; raw = JSON.stringify(ro); } catch (e) { return; } }
+          if (it.reg) { try { var ro = JSON.parse(raw); var mine = S.allProfiles().filter(function (p) { return p.remote; }); ro.list = ro.list.filter(function (p) { return !p.remote; }).concat(mine); ro.active = S.profiles().active; if (!ro.list.some(function (x) { return x.id === ro.active; })) ro.active = ro.list[0].id; raw = JSON.stringify(ro); } catch (e) { return; } }
           try { localStorage.setItem(it.reg ? S.regKey : S.rawKey(it.key, it.pid), raw); } catch (e) { return; }
           synced[it.id] = info.t; ts[it.reg ? 'reg' : it.id] = info.t; pulled++;
           if (it.reg) put(RH, regSig(raw));

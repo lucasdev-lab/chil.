@@ -54,7 +54,7 @@
       var al = (S.D.ops.alerts || []).slice().sort(function (a, b) { return b.at - a.at; }).slice(0, 20);
       if (al.length && A.role() !== 'staff') {
         any = true;
-        h += al.map(function (a) { return '<div class="note' + (a.seen ? '' : ' new') + '"><span class="nb">' + A.IC.bell + '</span><div class="grow"><b>' + U.esc(a.name) + ' is finished</b><p>' + (a.by ? U.esc(a.by) + ' marked it finished' : 'Marked finished') + ', ' + U.fmtDay(new Date(a.at).toISOString().slice(0, 10)) + ' ' + U.time12(new Date(a.at).toTimeString().slice(0, 5)) + '</p><button class="btn small" data-n="stk">See stock</button></div></div>'; }).join('') + '<div class="gap"></div>';
+        h += al.map(function (a) { if (a.type === 'flag') return '<div class="note new" style="border-left:4px solid #d32f2f"><span class="nb" style="color:#d32f2f">' + A.IC.bell + '</span><div class="grow"><b style="color:#d32f2f">KSh ' + U.money2(a.amount) + ' from ' + U.esc(a.name) + ' marked Not business</b><p>' + U.esc(a.by || 'Shopkeeper') + ' tagged money received on ' + U.fmtDay(a.date) + '</p></div></div>'; return '<div class="note' + (a.seen ? '' : ' new') + '"><span class="nb">' + A.IC.bell + '</span><div class="grow"><b>' + U.esc(a.name) + ' is finished</b><p>' + (a.by ? U.esc(a.by) + ' marked it finished' : 'Marked finished') + ', ' + U.fmtDay(new Date(a.at).toISOString().slice(0, 10)) + ' ' + U.time12(new Date(a.at).toTimeString().slice(0, 5)) + '</p><button class="btn small" data-n="stk">See stock</button></div></div>'; }).join('') + '<div class="gap"></div>';
       }
       if (tl.length) {
         any = true;

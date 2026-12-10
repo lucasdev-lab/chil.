@@ -331,7 +331,7 @@
   /* ---------- rendering ---------- */
   var NAV = [['home', 'Home', 'home', 't'], ['stock', 'Stock', 'stock', 'a'], ['add', 'Add', 'plus'], ['customers', 'People', 'people', 'b'], ['reports', 'Reports', 'reports', 'v']];
   var NAV_G = [['money', 'Records', 'home', 't'], ['biz', 'Group', 'people', 'b'], ['add', 'Add', 'plus'], ['debts', 'Debts', 'stock', 'a'], ['menu', 'More', 'reports', 'v']];
-  var NAV_S = [['home', 'Today', 'home', 't'], ['add', 'Add', 'plus'], ['stock', 'Stock', 'stock', 'a']];
+  var NAV_S = [['home', 'Today', 'home', 't'], ['add', 'Add', 'plus'], ['money', 'Money', 'money', 'b'], ['stock', 'Stock', 'stock', 'a']];
   var HOME_TABS = ['home', 'confirm', 'today', 'notes'];
   var MORE_TABS = ['team', 'shops', 'menu', 'money', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
 
@@ -361,10 +361,10 @@
   };
 
   A.drawer = function () {
-    var items = [['money', 'money', 'Money', 'Today, this month, all time'], ['customers', 'people', A.L ? A.L('cust') : 'People', 'Ranked by what they spent'], ['debts', 'debt', 'Debts', 'Who owes you, who you owe'], ['bank', 'bank', 'Bank', 'Bank balances'], ['spend', 'spend', 'Expenditure', 'Money out by category'], ['calc', 'calc', 'Calculator', 'Quick sums'], ['search', 'search', 'Search', 'Names, amounts, codes'], ['help', 'help', 'Help', 'Guide, answers, training'], ['team', 'people', 'Team and shops', 'Shops, staff, PINs'], ['shops', 'people', 'All shops together', 'Every shop at once'], ['more', 'gear', 'Settings', 'Shop, backup, subscription']];
+    var items = [['money', 'money', 'Money', 'Today, this month, all time'], ['customers', 'people', A.L ? A.L('cust') : 'People', 'Ranked by what they spent'], ['debts', 'debt', 'Debts', 'Who owes you, who you owe'], ['bank', 'bank', 'Bank', 'Bank balances'], ['spend', 'spend', 'Expenditure', 'Money out by category'], ['calc', 'calc', 'Calculator', 'Quick sums'], ['search', 'search', 'Search', 'Names, amounts, codes'], ['help', 'help', 'Help', 'Guide, answers, training'], ['team', 'people', 'Team and shops', 'Shops, staff, PINs'], ['shops', 'people', 'All shops together', 'Every shop at once'], ['more', 'gear', 'Settings', 'Shop, backup, subscription'], ['switch', 'people', 'Switch space', 'Business owner, Shopkeeper']];
     var role = A.role ? A.role() : 'owner';
     A.sheet('<h2>Menu</h2>' + items.map(function (i) { return '<button class="menu-it" data-go="' + i[0] + '"><span class="mi">' + A.IC[i[1]] + '</span><span class="grow"><b>' + U.esc(i[2]) + '</b><small>' + U.esc(i[3]) + '</small></span><span class="chev">›</span></button>'; }).join('') + (A.role && S.team().staff.length ? '<button class="menu-it" data-go="who"><span class="mi">' + A.IC.people + '</span><span class="grow"><b>Switch user</b><small>Owner or staff</small></span><span class="chev">›</span></button>' : ''), function (b) {
-      U.$$('[data-go]', b).forEach(function (x) { x.onclick = function () { var g = x.getAttribute('data-go'); A.closeSheet(); if (g === 'who') { if (A.lockNow) A.lockNow(); else A.go('who'); } else A.go(g); }; });
+      U.$$('[data-go]', b).forEach(function (x) { x.onclick = function () { var g = x.getAttribute('data-go'); A.closeSheet(); if (g === 'switch') { if (A.switchSpaceSheet) A.switchSpaceSheet(); } else if (g === 'who') { if (A.lockNow) A.lockNow(); else A.go('who'); } else A.go(g); }; });
     });
   };
 
@@ -394,7 +394,7 @@
   A.go = function (tab, silent) {
     if (tab === 'sum') A.st.sumSub = 'sum';
     if (tab === 'biz') { A.st.sumSub = 'biz'; tab = 'sum'; }   // Business now lives inside Summary
-    if (A.role && A.role() === 'staff' && ['home', 'stock', 'today', 'who'].indexOf(tab) < 0) tab = 'home';
+    if (A.role && A.role() === 'staff' && ['home', 'stock', 'today', 'who', 'money'].indexOf(tab) < 0) tab = 'home';
     if (tab === 'who') { A.whoScreen(); return; }
     if (tab === 'home' && A.mode && A.mode() !== 'business') tab = 'money';
     var prev = A.st.tab;

@@ -11,6 +11,7 @@
   }
   function visible() {
     return S.D.tx.filter(function (r) {
+      if (r.conf === 'notbiz') return false;
       if (st.acct) { if (!(r.bank && r.account === st.acct)) return false; }
       else if (st.sim && (r.bank || r.sim !== st.sim)) return false;
       if (st.mPer === 'day' && r.date !== U.todayISO()) return false;
@@ -338,7 +339,7 @@
           '<p class="hint" style="margin:6px 0 8px">Pick the SIM or the bank account. Bank messages are also recognised by themselves.' + (accReason() ? ' Money received here is tagged "' + U.esc(accReason()) + '".' : '') + '</p>' +
           '<label class="f">Paste messages</label><textarea class="in" id="ad-text" placeholder="Paste here...">' + U.esc(text || '') + '</textarea><div class="err" id="ad-err"></div>';
         if (res) {
-          var ms = P.mergeNew(S.D.tx, res.records);
+          var ms = A.intakeMerge ? A.intakeMerge(res.records) : P.mergeNew(S.D.tx, res.records);
           res.merge = ms;
           var t = P.totals(ms.added);
           h += '<div class="card" style="margin-top:8px"><h3>What we found</h3>' +
@@ -378,6 +379,7 @@
           if (sv) sv.onclick = function () {
             if (A.fairBlocked && A.fairBlocked()) return;
             var ms = res.merge;
+            if (C.SK && C.SK.active()) { var nn = A.intakeSave(ms.added); A.closeSheet(); U.toast(ms.added.length + ' added. Tag them in Money' + (nn ? ' (' + nn + ' tagged by your rules)' : ''), 3400); A.go('money'); return; }
             var n = A.applyRules(ms.added);
             S.D.tx = ms.all;
             S.D.settings.lastImportAt = U.todayISO();
