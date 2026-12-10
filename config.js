@@ -3,7 +3,7 @@ window.CHIL_CONFIG = {
   REQUIRE_ACTIVATION: true,
   VERSION: '2.1.7',   // the newest version you have published. Buyers are told when this is higher than the version they run.
   SITE_URL: 'https://lucasdev-lab.github.io/chil/',   // where the web app lives (the Android app checks here for new versions)
-  FIREBASE: { apiKey: '', projectId: '' },   // fill from your Firebase project (see the guide). Empty = cloud is switched off.
+  FIREBASE: { apiKey: 'chil-71e2a', projectId: '1:188396366509:web:01d8a169302b5bf2757424' },   // fill from your Firebase project (see the guide). Empty = cloud is switched off.
   APK_VERSION: '1.0.16',   // the newest Android app (APK) version. Raise it only when the Android part changes.
   APK_URL: '',           // optional: a download link for the newest Chil.apk (Google Drive, etc.). Shown to Android users when a new version is ready.
   // Shown on the activation and renewal screens. Fill these in before you start selling.
