@@ -12,7 +12,7 @@
       '<label class="f">Password</label><input class="in" id="pw-in" type="password" autocomplete="off" autocapitalize="off" maxlength="60">' +
       '<label class="chk"><input type="checkbox" id="pw-show"> Show password</label>' + (o.keep ? '<label class="chk"><input type="checkbox" id="pw-keep"> Keep me signed in on this phone</label>' : '') + '<div class="err" id="pin-err" style="min-height:22px"></div>' +
       '<button type="button" class="btn block pin-go" id="pin-go" style="min-height:56px">Go</button>' +
-      '<div class="center">' + (o.back ? '<button type="button" class="hint" id="pin-back" style="text-decoration:underline;margin-top:8px">' + U.esc(o.back.label) + '</button>' : '') + (o.extra || '') + '</div></div>', function (root) {
+      '<div style="margin-top:14px">' + (o.back ? '<button type="button" class="btn ghost block" id="pin-back" style="min-height:52px;margin-bottom:10px">' + U.esc(o.back.label) + '</button>' : '') + (o.extra || '') + '</div></div>', function (root) {
       var inp = U.$('#pw-in', root), go = U.$('#pin-go', root), err = U.$('#pin-err', root), busy = false;
       U.$('#pw-show', root).onchange = function () { inp.type = this.checked ? 'text' : 'password'; };
       function submit() {

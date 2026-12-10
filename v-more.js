@@ -30,7 +30,7 @@
     A.pinPad({
       logo: true, title: 'Enter your password', sub: 'Type your password, then press Go',
       submit: function (pin) { return checkPin(pin).then(function (ok) { if (ok) { A.clearScreen(); done(); return true; } return 'Wrong password. Try again.'; }); },
-      extra: '<button type="button" class="hint" id="pin-forgot" style="text-decoration:underline">Forgot password?</button>',
+      extra: '<button type="button" class="btn ghost block" id="pin-forgot" style="min-height:52px">Forgot password?</button>',
       mount: function (root) {
         U.$('#pin-forgot', root).onclick = function () {
           A.sheet('<h2>Forgot your PIN?</h2><p class="mute">A PIN cannot be recovered. The only way back in is to erase all data on this phone and start fresh. If you saved a backup file, you can restore it afterwards.</p><div class="gap"></div>' +

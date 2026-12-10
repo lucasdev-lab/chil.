@@ -55,7 +55,7 @@
       var nm = pick === 'owner' ? 'Business owner' : (t.staff.filter(function (x) { return x.id === pick; })[0] || {}).name;
       A.pinPad({
         title: nm, sub: msg || 'Type your password, then press Go', back: { label: 'Back', fn: list },
-        extra: (pick === 'owner' && C.Cloud && C.Cloud.signedIn && C.Cloud.signedIn() ? '<button type="button" class="hint" id="pin-mail" style="text-decoration:underline;margin-top:6px">Forgot it? Log in with my email</button>' : ''),
+        extra: (pick === 'owner' && C.Cloud && C.Cloud.signedIn && C.Cloud.signedIn() ? '<button type="button" class="btn ghost block" id="pin-mail" style="min-height:52px">Forgot it? Log in with my email</button>' : ''),
         mount: function (root) {
           var m = U.$('#pin-mail', root); if (!m) return;
           m.onclick = function () {
