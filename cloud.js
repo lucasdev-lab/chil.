@@ -40,7 +40,9 @@
   }
 
   /* ---- Firestore (REST) ---- */
-  function base(a) { return 'https://firestore.googleapis.com/v1/projects/' + fb().projectId + '/databases/(default)/documents/users/' + a.uid + '/data'; }
+  var OWN = null;   // set while a shopkeeper's phone is talking to an owner's records
+  function DOCS() { return 'https://firestore.googleapis.com/v1/projects/' + fb().projectId + '/databases/(default)/documents'; }
+  function base(a) { return DOCS() + '/users/' + (OWN || a.uid) + '/data'; }
   function fs(a, method, path, body) {
     return fetch(base(a) + path, { method: method, headers: { 'Authorization': 'Bearer ' + a.idToken, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
       .then(function (r) { if (r.status === 404 && method !== 'PATCH') return null; return r.json().then(function (j) { if (!r.ok) { var e = new Error((j.error && j.error.message) || 'ERROR'); e.code = (j.error && j.error.status) || ''; throw e; } return j; }, function () { return {}; }); });
@@ -78,17 +80,92 @@
     });
   }
 
+  /* ---- people who may run a shop (grants) ---- */
+  function toFS(v) {
+    if (typeof v === 'string') return { stringValue: v };
+    if (typeof v === 'boolean') return { booleanValue: v };
+    if (typeof v === 'number') return { integerValue: String(Math.round(v)) };
+    if (Array.isArray(v)) return { arrayValue: { values: v.map(toFS) } };
+    var f = {}; Object.keys(v || {}).forEach(function (k) { f[k] = toFS(v[k]); }); return { mapValue: { fields: f } };
+  }
+  function fromFS(x) {
+    if (!x) return null;
+    if ('stringValue' in x) return x.stringValue; if ('booleanValue' in x) return x.booleanValue; if ('integerValue' in x) return +x.integerValue;
+    if ('arrayValue' in x) return (x.arrayValue.values || []).map(fromFS);
+    if ('mapValue' in x) { var o = {}, f = x.mapValue.fields || {}; Object.keys(f).forEach(function (k) { o[k] = fromFS(f[k]); }); return o; }
+    return null;
+  }
+  function gfetch(a, method, path, body) {
+    return fetch(DOCS() + path, { method: method, headers: { 'Authorization': 'Bearer ' + a.idToken, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) { var e = new Error((j.error && j.error.message) || 'ERROR'); e.code = (j.error && j.error.status) || ''; throw e; } return j; }); });
+  }
+  function gdoc(d) { var o = {}, f = d.fields || {}; Object.keys(f).forEach(function (k) { o[k] = fromFS(f[k]); }); o.id = d.name.split('/').pop(); return o; }
+  function gquery(a, field, value) {
+    return gfetch(a, 'POST', ':runQuery', { structuredQuery: { from: [{ collectionId: 'grants' }], where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } } } } })
+      .then(function (rows) { return (rows || []).filter(function (r) { return r.document; }).map(function (r) { return gdoc(r.document); }); });
+  }
+  function gid(owner, email) { return owner + '__' + String(email).trim().toLowerCase(); }
+  Cloud.ownerGrants = function () { return token().then(function (a) { return gquery(a, 'owner', a.uid); }); };
+  Cloud.saveGrant = function (g) {
+    return token().then(function (a) {
+      var d = { owner: a.uid, email: String(g.email).trim().toLowerCase(), name: g.name, bizName: g.bizName || '', shops: g.shops || [], names: g.names || {}, paused: g.paused || [], active: g.active !== false, at: Date.now() };
+      return gfetch(a, 'PATCH', '/grants/' + encodeURIComponent(gid(a.uid, d.email)), { fields: toFS(d).mapValue.fields });
+    });
+  };
+  Cloud.deleteGrant = function (email) { return token().then(function (a) { return gfetch(a, 'DELETE', '/grants/' + encodeURIComponent(gid(a.uid, email))); }); };
+  Cloud.myGrants = function (a0) {
+    return (a0 ? Promise.resolve(a0) : token()).then(function (a) { return gquery(a, 'email', String(a.email || '').toLowerCase()); });
+  };
+  Cloud.sendVerify = function () { return token().then(function (a) { return post('https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=' + fb().apiKey, { requestType: 'VERIFY_EMAIL', idToken: a.idToken }); }); };
+  Cloud.checkVerified = function () {
+    return token().then(function (a) {
+      return post('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + fb().apiKey, { idToken: a.idToken }).then(function (j) {
+        var v = !!(j.users && j.users[0] && j.users[0].emailVerified);
+        if (!v) return false;
+        var x = auth(); x.exp = 0; put(AUTH, x);   // fetch a fresh pass that says "verified"
+        return token().then(function () { return true; });
+      });
+    });
+  };
+  Cloud.friendly = friendly;
+
+  // A shopkeeper's phone cannot list the owner's records, so it asks for each record by name.
+  function probeRemote(a, shops) {
+    var out = {}, ps = [];
+    shops.forEach(function (sh) {
+      S.keyNames().forEach(function (k) {
+        ps.push(fs(a, 'GET', '/' + sh.pid + '__' + k + '__0?mask.fieldPaths=t&mask.fieldPaths=n').then(function (d) {
+          if (!d || !d.fields) return;
+          var f = d.fields, t = +((f.t || {}).integerValue || 0), n = +((f.n || {}).integerValue || 1), docs = {};
+          for (var i = 0; i < n; i++) docs[i] = t;
+          out[sh.pid + '__' + k] = { t: t, n: n, docs: docs };
+        }));
+      });
+    });
+    return Promise.all(ps).then(function () { return out; });
+  }
+  function staffItems(shops) {
+    var ts = get(TS, {}), items = [];
+    shops.forEach(function (sh) {
+      S.keyNames().forEach(function (k) {
+        var raw = null; try { raw = localStorage.getItem(S.rawKey(k, sh.local)); } catch (e) { raw = null; }
+        items.push({ id: sh.local + '__' + k, cid: sh.pid + '__' + k, raw: raw, lt: ts[sh.local + '__' + k] || 0, pid: sh.local, key: k });
+      });
+    });
+    return items;
+  }
+
   /* ---- what is on this phone ---- */
   function profIds() { return S.profiles().list.map(function (p) { return p.id; }); }
   function regSig(raw) { try { var o = JSON.parse(raw) || {}; return JSON.stringify([o.list || [], o.team || null]); } catch (e) { return raw; } }
   function localItems() {
     var items = [], ts = get(TS, {});
     var reg = ''; try { reg = localStorage.getItem(S.regKey) || ''; } catch (e) { reg = ''; }
-    if (reg) { var changed = get(RH, '') !== regSig(reg); items.push({ id: 'reg__profiles', raw: reg, lt: changed ? (ts['reg'] || Date.now()) : (ts['reg'] || 0), reg: true }); }
+    if (reg) { var changed = get(RH, '') !== regSig(reg); items.push({ id: 'reg__profiles', cid: 'reg__profiles', raw: reg, lt: changed ? (ts['reg'] || Date.now()) : (ts['reg'] || 0), reg: true }); }
     profIds().forEach(function (pid) {
       S.keyNames().forEach(function (k) {
         var raw = null; try { raw = localStorage.getItem(S.rawKey(k, pid)); } catch (e) { raw = null; }
-        if (raw != null) items.push({ id: pid + '__' + k, raw: raw, lt: ts[pid + '__' + k] || 0, pid: pid, key: k });
+        if (raw != null) items.push({ id: pid + '__' + k, cid: pid + '__' + k, raw: raw, lt: ts[pid + '__' + k] || 0, pid: pid, key: k });
       });
     });
     return items;
@@ -113,69 +190,101 @@
   };
   function setStatus(m) { last = { at: Date.now(), msg: m }; }
   // mode 'auto' decides by time; 'cloud' = take everything from the cloud; 'phone' = send everything from this phone
-  Cloud.sync = function (manual, force) {
-    if (busy || !auth() || !fb()) return Promise.resolve(null);
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) { if (manual) U.toast('No internet. Chil will sync when you are online.', 3500); return Promise.resolve(null); }
-    busy = true;
-    return token().then(function (a) {
-      return listRemote(a).then(function (remote) {
-        var items = localItems(), synced = get(SY, {}), pulled = 0, pushed = 0, seq = Promise.resolve(), ts = get(TS, {});
+  // Bring the phone and the cloud together for one set of records (the owner's own, or one owner's shops on a shopkeeper's phone).
+  function one(a, job, force) {
+    var staff = !!job.owner;
+    return (staff ? probeRemote(a, job.shops) : listRemote(a)).then(function (remote) {
+      var items = staff ? staffItems(job.shops) : localItems(), synced = get(SY, {}), pulled = 0, pushed = 0, seq = Promise.resolve(), ts = get(TS, {});
+      if (!staff) {
         var firstTime = !get('chil.cloud.init', false);
         if (firstTime && !force) {
           var hasRemote = Object.keys(remote).length > 0;
-          if (hasRemote && hasData()) { busy = false; return { ask: true }; }
+          if (hasRemote && hasData()) return { ask: true, pulled: 0, pushed: 0 };
           force = hasRemote ? 'cloud' : 'phone';
         }
-        function doPull(id) {
-          return pullItem(a, id, remote[id]).then(function (raw) {
-            if (raw == null) return;
-            var m = /^(.*?)__(.*)$/.exec(id), pid = m[1], key = m[2];
-            if (pid === 'reg') { try { var ro = JSON.parse(raw); ro.active = S.profiles().active; if (!ro.list.some(function (x) { return x.id === ro.active; })) ro.active = ro.list[0].id; raw = JSON.stringify(ro); } catch (e) { return; } }
-            try { localStorage.setItem(pid === 'reg' ? S.regKey : S.rawKey(key, pid), raw); } catch (e) { return; }
-            synced[id] = remote[id].t; ts[id === 'reg__profiles' ? 'reg' : id] = remote[id].t; pulled++;
-            if (id === 'reg__profiles') put(RH, regSig(raw));
-          });
-        }
-        function doPush(it) {
-          var t = Date.now();
-          return pushItem(a, it.id, it.raw, t, remote[it.id]).then(function () {
-            synced[it.id] = t; ts[it.reg ? 'reg' : it.id] = t; pushed++; if (it.reg) put(RH, regSig(it.raw));
-          });
-        }
-        // both phone and cloud changed since the last sync: join the two, never overwrite
-        function doMerge(it) {
-          return pullItem(a, it.id, remote[it.id]).then(function (rraw) {
-            var merged = rraw == null ? null : S.mergeKeyRaw(it.key, it.raw, rraw);
-            if (merged == null) { return it.lt >= remote[it.id].t ? doPush(it) : doPull(it.id); }
-            try { localStorage.setItem(S.rawKey(it.key, it.pid), merged); } catch (e) { return; }
-            pulled++; return doPush({ id: it.id, raw: merged, reg: false });
-          });
-        }
-        // registry first, so pulled accounts exist before their data
-        var ordered = items.slice().sort(function (x, y) { return (y.reg ? 1 : 0) - (x.reg ? 1 : 0); });
-        var seen = {};
-        ordered.forEach(function (it) {
-          seen[it.id] = 1;
-          var info = remote[it.id], rt = info ? info.t : 0, sy = synced[it.id] || 0, lt = it.lt;
-          if (force === 'cloud') { if (info) seq = seq.then(function () { return doPull(it.id); }); else if (lt > sy) seq = seq.then(function () { return doPush(it); }); }
-          else if (force === 'phone') seq = seq.then(function () { return doPush(it); });
-          else if (!info && !sy) seq = seq.then(function () { return doPush(it); });
-          else if (lt > sy && rt > sy && !it.reg && it.key && S.mergeKeyRaw) seq = seq.then(function () { return doMerge(it); });
-          else if (lt > sy && lt >= rt) seq = seq.then(function () { return doPush(it); });
-          else if (rt > sy && rt > lt) seq = seq.then(function () { return doPull(it.id); });
+      } else if (job.fresh && !force) force = 'cloud';
+      function doPull(it) {
+        var info = remote[it.cid];
+        return pullItem(a, it.cid, info).then(function (raw) {
+          if (raw == null) return;
+          if (it.reg) { try { var ro = JSON.parse(raw); ro.active = S.profiles().active; if (!ro.list.some(function (x) { return x.id === ro.active; })) ro.active = ro.list[0].id; raw = JSON.stringify(ro); } catch (e) { return; } }
+          try { localStorage.setItem(it.reg ? S.regKey : S.rawKey(it.key, it.pid), raw); } catch (e) { return; }
+          synced[it.id] = info.t; ts[it.reg ? 'reg' : it.id] = info.t; pulled++;
+          if (it.reg) put(RH, regSig(raw));
         });
-        Object.keys(remote).forEach(function (id) { if (!seen[id] && force !== 'phone') seq = seq.then(function () { return doPull(id); }); });
+      }
+      function doPush(it) {
+        var t = Date.now();
+        return pushItem(a, it.cid, it.raw, t, remote[it.cid]).then(function () {
+          synced[it.id] = t; ts[it.reg ? 'reg' : it.id] = t; pushed++; if (it.reg) put(RH, regSig(it.raw));
+        });
+      }
+      // both phone and cloud changed since the last sync: join the two, never overwrite
+      function doMerge(it) {
+        return pullItem(a, it.cid, remote[it.cid]).then(function (rraw) {
+          var merged = rraw == null ? null : S.mergeKeyRaw(it.key, it.raw, rraw);
+          if (merged == null) { return it.lt >= remote[it.cid].t ? doPush(it) : doPull(it); }
+          try { localStorage.setItem(S.rawKey(it.key, it.pid), merged); } catch (e) { return; }
+          pulled++; return doPush({ id: it.id, cid: it.cid, raw: merged, reg: false });
+        });
+      }
+      var ordered = items.slice().sort(function (x, y) { return (y.reg ? 1 : 0) - (x.reg ? 1 : 0); }), seen = {};
+      ordered.forEach(function (it) {
+        seen[it.cid] = 1;
+        var info = remote[it.cid], rt = info ? info.t : 0, sy = synced[it.id] || 0, lt = it.lt;
+        if (it.raw == null && !info) return;
+        if (force === 'cloud') { if (info) seq = seq.then(function () { return doPull(it); }); else if (lt > sy && it.raw != null) seq = seq.then(function () { return doPush(it); }); }
+        else if (force === 'phone') { if (it.raw != null) seq = seq.then(function () { return doPush(it); }); }
+        else if (!info && !sy) seq = seq.then(function () { return doPush(it); });
+        else if (it.raw != null && lt > sy && rt > sy && !it.reg && it.key && S.mergeKeyRaw) seq = seq.then(function () { return doMerge(it); });
+        else if (it.raw != null && lt > sy && lt >= rt) seq = seq.then(function () { return doPush(it); });
+        else if (rt > sy && rt > lt) seq = seq.then(function () { return doPull(it); });
+      });
+      if (!staff) Object.keys(remote).forEach(function (cid) {
+        if (seen[cid] || force === 'phone') return;
+        var m = /^(.*?)__(.*)$/.exec(cid); if (!m) return;
+        seq = seq.then(function () { return doPull({ id: cid, cid: cid, pid: m[1], key: m[2], reg: m[1] === 'reg' }); });
+      });
+      return seq.then(function () { put(SY, synced); put(TS, ts); if (!staff) { try { localStorage.setItem('chil.cloud.init', '1'); } catch (e) { /* ignore */ } } return { pulled: pulled, pushed: pushed }; });
+    });
+  }
+  function applyPulled(hard) {
+    if (hard) { setTimeout(function () { if (U.$('#sheet.open')) { try { sessionStorage.setItem('chil.reloadSoon', '1'); } catch (e) { /* ignore */ } } else location.reload(); }, 900); return; }
+    // quiet update while someone is working: only when nothing is open
+    if (U.$('#sheet.open') || U.$('#screen-host .screen') || document.hidden) { try { sessionStorage.setItem('chil.reloadSoon', '1'); } catch (e) { /* ignore */ } return; }
+    try { S.init(); A.shell(); A.refresh(); } catch (e) { location.reload(); }
+  }
+  // mode: auto decides by time; 'cloud' = take everything from the cloud; 'phone' = send everything from this phone
+  Cloud.sync = function (manual, force, quiet) {
+    if (busy || !auth() || !fb()) return Promise.resolve(null);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { if (manual) U.toast('No internet. Chil will sync when you are online.', 3500); return Promise.resolve(null); }
+    busy = true;
+    var SK = C.SK && C.SK.active() ? C.SK : null;
+    return token().then(function (a) {
+      var pre = SK ? Cloud.myGrants(a).then(function (gs) { return SK.apply(gs); }) : Promise.resolve();
+      return pre.then(function () {
+        if (SK && SK.blocked()) { busy = false; setStatus('Not allowed to run a shop'); if (A.st && A.skBlocked) A.skBlocked(); return null; }
+        var jobs = SK ? SK.jobs() : [{ owner: null }], tot = { pulled: 0, pushed: 0 }, ask = false, seq = Promise.resolve();
+        jobs.forEach(function (job) {
+          seq = seq.then(function () { OWN = job.owner; return one(a, job, force).then(function (r) { if (r.ask) ask = true; tot.pulled += r.pulled; tot.pushed += r.pushed; if (job.fresh && !r.ask) SK.joined(job); }); });
+        });
         return seq.then(function () {
-          put(SY, synced); put(TS, ts); try { localStorage.setItem('chil.cloud.init', '1'); } catch (e) { /* ignore */ }
-          setStatus(pulled || pushed ? 'Synced' : 'Up to date'); busy = false;
-          if (manual) U.toast(pulled ? 'Records updated from the cloud' : pushed ? 'Saved to the cloud' : 'Everything is up to date', 3000);
-          if (pulled) { setTimeout(function () { if (U.$('#sheet.open')) { try { sessionStorage.setItem('chil.reloadSoon', '1'); } catch (e) { /* ignore */ } } else location.reload(); }, 900); }
-          return { pulled: pulled, pushed: pushed };
+          OWN = null; busy = false;
+          if (ask) return { ask: true };
+          setStatus(tot.pulled || tot.pushed ? 'Synced' : 'Up to date');
+          if (manual) U.toast(tot.pulled ? 'Records updated from the cloud' : tot.pushed ? 'Saved to the cloud' : 'Everything is up to date', 3000);
+          if (tot.pulled) applyPulled(!quiet);
+          return tot;
         });
       });
     }).catch(function (e) {
-      busy = false; var c = String(e && (e.code || e.message) || '');
+      OWN = null; busy = false; var c = String(e && (e.code || e.message) || '');
       if (/INVALID_REFRESH|TOKEN_EXPIRED|USER_NOT_FOUND|USER_DISABLED|NOT_SIGNED_IN|UNAUTHENTICATED/.test(c)) { Cloud.signOut(); setStatus('Please log in again'); if (manual) U.toast('Please log in again', 3500); }
+      else if (SK && /PERMISSION_DENIED/.test(c)) {
+        setStatus('Not allowed');
+        Cloud.myGrants().then(function (gs) { SK.apply(gs); if (SK.blocked() && A.skBlocked) A.skBlocked(); }, function () { /* ignore */ });
+        if (manual) U.toast('The owner has paused this shop, or the cloud rules are not set up.', 4500);
+      }
       else { setStatus(/PERMISSION_DENIED/.test(c) ? 'Cloud rules are not set up' : 'Could not sync'); if (manual) U.toast(/PERMISSION_DENIED/.test(c) ? 'The cloud rules are not set up. See the guide.' : friendly(e), 4000); }
       return null;
     });
@@ -212,6 +321,8 @@
     });
   }
   Cloud.authSheet = authSheet;
+  Cloud.auth = auth;
+  Cloud.signedIn = function () { return !!auth(); };
 
   var origHtml = A.V.more.html, origMount = A.V.more.mount;
   A.V.more.html = function () {
@@ -237,4 +348,6 @@
     setTimeout(function () { Cloud.sync(false); }, 1500);
   });
   window.addEventListener('online', function () { Cloud.schedule(); });
+  // while the app is open, look for new entries from other phones every minute and a half
+  setInterval(function () { if (!document.hidden && auth() && fb()) Cloud.sync(false, null, true); }, 90000);
 })();

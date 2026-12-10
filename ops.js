@@ -4,7 +4,7 @@
   var O = C.Ops = {};
 
   O.EXP_CATS = ['Rent', 'Wages', 'Transport', 'Electricity', 'Airtime', 'Licences', 'Other'];
-  O.fresh = function () { return { v: 1, days: {}, exp: [], items: [], moves: [], own: [], closes: {} }; };
+  O.fresh = function () { return { v: 1, days: {}, exp: [], items: [], moves: [], own: [], closes: {}, alerts: [] }; };
   O.clean = function (o) {
     var out = O.fresh();
     if (!o || typeof o !== 'object') return out;
@@ -13,6 +13,7 @@
     });
     ['exp', 'items', 'moves', 'own'].forEach(function (k) { if (Array.isArray(o[k])) out[k] = o[k].filter(function (x) { return x && x.id; }); });
     if (o.closes && typeof o.closes === 'object') out.closes = o.closes;
+    if (Array.isArray(o.alerts)) out.alerts = o.alerts.filter(function (x) { return x && x.id; });
     return out;
   };
   function D() { return S.D.ops; }
@@ -85,6 +86,15 @@
       it.qty = U.round2(q); it.avg = a;
     });
   };
+  // One tap: the item is finished. Stock goes to zero and the owner is told.
+  O.markFinished = function (id) {
+    var it = O.item(id); if (!it) return;
+    if (it.qty > 0) O.takeOut(id, it.qty, 'finished');
+    D().alerts = D().alerts || [];
+    D().alerts.push({ id: U.uid(), item: id, name: it.name, by: by(), at: Date.now(), seen: false });
+    S.commit('ops');
+  };
+  O.unseenAlerts = function () { return (D().alerts || []).filter(function (a) { return !a.seen; }); };
   O.fixStock = function (id, qty, avg) {
     var it = O.item(id); if (!it) return;
     var d = U.round2(qty - it.qty), avgChanged = avg != null && Math.abs(avg - it.avg) > 0.001;
@@ -181,6 +191,13 @@
     o.exp.forEach(function (e) { add(e.date); }); o.moves.forEach(function (m) { add(m.date); });
     S.D.tx.forEach(function (r) { if (r.conf === 'sale' || r.conf === 'expense') add(r.date); });
     ks[t] = 1; return Object.keys(ks).sort();
+  };
+  O.activeDays = function () {
+    var ks = {}, d0 = D();
+    Object.keys(d0.days).forEach(function (d) { if (d0.days[d].sales.length) ks[d] = 1; });
+    d0.exp.forEach(function (e) { ks[e.date] = 1; }); d0.moves.forEach(function (m) { if (m.type !== 'fix') ks[m.date] = 1; });
+    S.D.tx.forEach(function (r) { if (r.conf === 'sale' || r.conf === 'expense' || r.conf === 'home') ks[r.date] = 1; });
+    return Object.keys(ks).filter(Boolean).sort();
   };
   O.bestDay = function (key) {
     var r = O.monthRange(key), best = null, seen = {};

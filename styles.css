@@ -373,3 +373,8 @@ body[data-mode=chama] .biz-h .own,body[data-mode=savings] .biz-h .own{color:var(
 .card.folded > :not(h3){display:none}.card h3.fold{display:flex;justify-content:space-between;align-items:center;cursor:pointer;margin:0;min-height:36px}.card:not(.folded) h3.fold{margin-bottom:10px}.card h3.fold em{font-style:normal;color:var(--mute)}.card:not(.folded) h3.fold em{transform:rotate(180deg)}
 
 .shoprow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 0;border-top:1px solid #F1EEE6;min-height:56px}.shoprow .grow small{display:block;color:var(--mute);font-size:12px}.shoprow .mb{display:block;margin-top:6px;height:6px}.shoprow .chev{color:var(--mute)}
+.fin{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:var(--r,12px);padding:0 10px;min-height:44px;font:inherit;font-size:13px;font-weight:700;margin-right:6px}
+table.cmp.big{width:100%;font-size:13px}table.cmp.big th{text-align:right}table.cmp.big th:first-child,table.cmp.big td:first-child{text-align:left}table.cmp.big td{text-align:right;padding:7px 4px;border-bottom:1px solid var(--line)}table.cmp.big tr.totr td{border-top:2px solid var(--ink)}
+.keypad.big{max-width:340px;gap:14px;margin:10px auto 14px}.keypad.big button{height:76px;font-size:30px;border-radius:20px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}.keypad.big button:active{background:var(--o-l);transform:scale(.96)}
+.pin-go{max-width:340px;min-height:58px;font-size:18px;margin:0 auto}.pin-go:disabled{opacity:.4}
+.chk{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:15px}.chk input{width:20px;height:20px}

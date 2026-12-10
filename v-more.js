@@ -27,34 +27,19 @@
     return hashPin(pin, salt).then(function (h) { return h === p; });
   }
   A.lock = function (done) {
-    var pin = '';
-    function draw(msg) {
-      A.screen('', '<div class="pad center" style="justify-content:center">' + C.Logo.icon(64) + '<h2 style="margin-top:14px">Enter your PIN</h2><div class="pin-dots">' +
-        [0, 1, 2, 3].map(function (i) { return '<i class="' + (i < pin.length ? 'on' : '') + '"></i>'; }).join('') + '</div><div class="err" id="pin-err">' + (msg || '') + '</div>' +
-        '<div class="keypad">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].map(function (k) { return k === '' ? '<span></span>' : '<button data-k="' + k + '">' + k + '</button>'; }).join('') + '</div>' +
-        '<button class="hint" id="pin-forgot" style="text-decoration:underline">Forgot PIN?</button></div>', function (root) {
-          U.$$('[data-k]', root).forEach(function (b) {
-            b.onclick = function () {
-              var k = b.getAttribute('data-k');
-              if (k === '⌫') pin = pin.slice(0, -1); else if (pin.length < 4) pin += k;
-              if (pin.length === 4) {
-                checkPin(pin).then(function (ok) {
-                  if (ok) { A.clearScreen(); done(); } else { pin = ''; draw('Wrong PIN. Try again.'); }
-                });
-                draw(); return;
-              }
-              draw();
-            };
-          });
-          U.$('#pin-forgot', root).onclick = function () {
-            A.sheet('<h2>Forgot your PIN?</h2><p class="mute">A PIN cannot be recovered. The only way back in is to erase all data on this phone and start fresh. If you saved a backup file, you can restore it afterwards.</p><div class="gap"></div>' +
-              '<div class="row"><button class="btn ghost grow" data-close="1">Cancel</button><button class="btn danger grow" id="pin-wipe">Erase and start fresh</button></div>', function (b) {
-                U.$('#pin-wipe', b).onclick = function () { S.wipe(); A.closeSheet(); A.clearScreen(); location.reload(); };
-              });
-          };
-        });
-    }
-    draw();
+    A.pinPad({
+      logo: true, title: 'Enter your PIN', sub: 'Type your 4 digit PIN, then press Go',
+      submit: function (pin) { return checkPin(pin).then(function (ok) { if (ok) { A.clearScreen(); done(); return true; } return 'Wrong PIN. Try again.'; }); },
+      extra: '<button type="button" class="hint" id="pin-forgot" style="text-decoration:underline">Forgot PIN?</button>',
+      mount: function (root) {
+        U.$('#pin-forgot', root).onclick = function () {
+          A.sheet('<h2>Forgot your PIN?</h2><p class="mute">A PIN cannot be recovered. The only way back in is to erase all data on this phone and start fresh. If you saved a backup file, you can restore it afterwards.</p><div class="gap"></div>' +
+            '<div class="row"><button class="btn ghost grow" data-close="1">Cancel</button><button class="btn danger grow" id="pin-wipe">Erase and start fresh</button></div>', function (b) {
+              U.$('#pin-wipe', b).onclick = function () { S.wipe(); A.closeSheet(); A.clearScreen(); location.reload(); };
+            });
+        };
+      }
+    });
   };
 
   /* ---------- activation and subscription ---------- */

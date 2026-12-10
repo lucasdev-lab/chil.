@@ -13,6 +13,7 @@
   // number shown on the bell
   A.notesCount = function () {
     var n = toTag().length ? 1 : 0;
+    if (!(A.role && A.role() === 'staff')) n += C.Ops.unseenAlerts().length;
     notices().forEach(function (x) { if (!isRead(x.id)) n++; });
     if (A.st && A.st.newVer) n++;
     return n;
@@ -50,6 +51,11 @@
     html: function () {
       var tl = toTag(), h = '<h1 class="page-title">Notifications</h1>';
       var any = false;
+      var al = (S.D.ops.alerts || []).slice().sort(function (a, b) { return b.at - a.at; }).slice(0, 20);
+      if (al.length && A.role() !== 'staff') {
+        any = true;
+        h += al.map(function (a) { return '<div class="note' + (a.seen ? '' : ' new') + '"><span class="nb">' + A.IC.bell + '</span><div class="grow"><b>' + U.esc(a.name) + ' is finished</b><p>' + (a.by ? U.esc(a.by) + ' marked it finished' : 'Marked finished') + ', ' + U.fmtDay(new Date(a.at).toISOString().slice(0, 10)) + ' ' + U.time12(new Date(a.at).toTimeString().slice(0, 5)) + '</p><button class="btn small" data-n="stk">See stock</button></div></div>'; }).join('') + '<div class="gap"></div>';
+      }
       if (tl.length) {
         any = true;
         var sh = tl.slice().sort(function (a, b) { return a.ts < b.ts ? 1 : -1; }).slice(0, 25);
@@ -73,6 +79,8 @@
     },
     mount: function (root) {
       notices().forEach(function (x) { markRead(x.id); });
+      if (A.role() !== 'staff' && C.Ops.unseenAlerts().length) { setTimeout(function () { (S.D.ops.alerts || []).forEach(function (a) { a.seen = true; }); S.commit('ops'); A.updateBell(); }, 1500); }
+      var sk = U.$('[data-n=stk]', root); if (sk) sk.onclick = function () { A.go('stock'); };
       A.updateBell();
       U.$$('[data-tag]', root).forEach(function (b) { b.onclick = function () { A.tagSheet(b.getAttribute('data-tag')); }; });
       var u = U.$('[data-n=upd]', root); if (u) u.onclick = function () { A.doUpdate(); };

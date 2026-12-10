@@ -118,6 +118,7 @@
       var im = {}; m.items.forEach(function (i) { im[i.id] = i; }); r2.items.forEach(function (i) { if (!im[i.id]) m.items.push(i); });
       Object.keys(r2.days).forEach(function (d) { var x = m.days[d] = m.days[d] || { sales: [] }; x.sales = uniqBy(x.sales, r2.days[d].sales, function (s) { return s.id; }); });
       Object.keys(r2.closes).forEach(function (d) { if (!m.closes[d]) m.closes[d] = r2.closes[d]; });
+      var am = {}; (m.alerts || []).forEach(function (x) { am[x.id] = x; }); (r2.alerts || []).forEach(function (x) { if (!am[x.id]) { m.alerts = m.alerts || []; m.alerts.push(x); } else if (x.seen) am[x.id].seen = true; });
       // stock counts are whatever the entries add up to
       m.items.forEach(function (it) {
         var q = 0, a = 0; m.moves.filter(function (v) { return v.item === it.id; }).sort(function (x, y) { return (x.ts || 0) - (y.ts || 0); }).forEach(function (v) {
@@ -270,6 +271,22 @@
         D.cash = cleanCash(read('cash', null)); D.ops = C.Ops.clean(read('ops', null));
         return fn();
       } finally { active = sa; Object.keys(sv).forEach(function (k) { D[k] = sv[k]; }); }
+    },
+    // A shop that belongs to an owner and is run from this phone by a shopkeeper (records come from the cloud).
+    addProfileAs: function (id, name) {
+      var r = readReg() || { active: active, list: [{ id: active, name: 'My shop', type: 'business' }] };
+      if (r.list.some(function (x) { return x.id === id; })) return false;
+      var ns = JSON.parse(JSON.stringify(DEFAULT_SETTINGS)); ns.mode = 'business'; ns.shopName = name; ns.setupDone = true; ns.installedAt = new Date().toISOString();
+      try { localStorage.setItem(keyOf('settings', id), JSON.stringify(ns)); } catch (e) { return false; }
+      r.list.push({ id: id, name: name, type: 'business', remote: true }); writeReg(r); return true;
+    },
+    // Remove a shop and all its records from this phone (used when a shopkeeper's access ends).
+    dropProfile: function (id) {
+      var r = readReg(); if (!r) return false;
+      Object.keys(KEYS).forEach(function (k) { try { localStorage.removeItem(keyOf(k, id)); } catch (e) { /* ignore */ } });
+      r.list = r.list.filter(function (x) { return x.id !== id; });
+      if (r.active === id && r.list.length) r.active = r.list[0].id;
+      writeReg(r); return true;
     },
     switchTo: function (id) { var r = readReg(); if (!r || !r.list.some(function (x) { return x.id === id; })) return false; r.active = id; writeReg(r); return true; },
     deleteProfile: function (id) {
