@@ -28,9 +28,9 @@
   }
   A.lock = function (done) {
     A.pinPad({
-      logo: true, title: 'Enter your PIN', sub: 'Type your 4 digit PIN, then press Go',
-      submit: function (pin) { return checkPin(pin).then(function (ok) { if (ok) { A.clearScreen(); done(); return true; } return 'Wrong PIN. Try again.'; }); },
-      extra: '<button type="button" class="hint" id="pin-forgot" style="text-decoration:underline">Forgot PIN?</button>',
+      logo: true, title: 'Enter your password', sub: 'Type your password, then press Go',
+      submit: function (pin) { return checkPin(pin).then(function (ok) { if (ok) { A.clearScreen(); done(); return true; } return 'Wrong password. Try again.'; }); },
+      extra: '<button type="button" class="hint" id="pin-forgot" style="text-decoration:underline">Forgot password?</button>',
       mount: function (root) {
         U.$('#pin-forgot', root).onclick = function () {
           A.sheet('<h2>Forgot your PIN?</h2><p class="mute">A PIN cannot be recovered. The only way back in is to erase all data on this phone and start fresh. If you saved a backup file, you can restore it afterwards.</p><div class="gap"></div>' +
@@ -477,7 +477,7 @@
     U.$('#s-pin', root).onclick = function () { pinSheet(); };
     var po = U.$('#s-pinoff', root);
     if (po) po.onclick = function () {
-      A.sheet('<h2>Remove PIN?</h2><p class="mute">Enter your current PIN to turn the lock off.</p><input class="in" id="pn-cur" type="password" inputmode="numeric" maxlength="4" placeholder="Current PIN"><div class="err" id="pn-err"></div><button class="btn green block" id="pn-go">Remove PIN</button>', function (b) {
+      A.sheet('<h2>Remove PIN?</h2><p class="mute">Enter your current PIN to turn the lock off.</p><input class="in" id="pn-cur" type="password" maxlength="40" autocomplete="off" placeholder="Current PIN"><div class="err" id="pn-err"></div><button class="btn green block" id="pn-go">Remove PIN</button>', function (b) {
         U.$('#pn-go', b).onclick = function () { checkPin(U.$('#pn-cur', b).value).then(function (ok) { if (!ok) { U.$('#pn-err', b).textContent = 'Wrong PIN.'; return; } s.pin = null; S.commit('settings'); A.closeSheet(); A.refresh(); U.toast('PIN removed'); }); };
       });
     };
@@ -533,14 +533,14 @@
 
   function pinSheet() {
     var s = S.D.settings;
-    A.sheet('<h2>' + (s.pin ? 'Change PIN' : 'Set a PIN') + '</h2><p class="mute">Choose 4 digits you will remember. A PIN cannot be recovered if forgotten.</p>' +
-      (s.pin ? '<label class="f">Current PIN</label><input class="in" id="pn-cur" type="password" inputmode="numeric" maxlength="4">' : '') +
-      '<label class="f">New PIN</label><input class="in" id="pn-a" type="password" inputmode="numeric" maxlength="4"><label class="f">Repeat new PIN</label><input class="in" id="pn-b" type="password" inputmode="numeric" maxlength="4">' +
+    A.sheet('<h2>' + (s.pin ? 'Change PIN' : 'Set a PIN') + '</h2><p class="mute">Choose a password you will remember (4 or more letters, numbers or signs). It cannot be recovered if forgotten.</p>' +
+      (s.pin ? '<label class="f">Current PIN</label><input class="in" id="pn-cur" type="password" maxlength="40" autocomplete="off">' : '') +
+      '<label class="f">New PIN</label><input class="in" id="pn-a" type="password" maxlength="40" autocomplete="off"><label class="f">Repeat new PIN</label><input class="in" id="pn-b" type="password" maxlength="40" autocomplete="off">' +
       '<div class="err" id="pn-err"></div><button class="btn green block" id="pn-go">Save PIN</button>', function (b) {
         U.$('#pn-go', b).onclick = function () {
           var a = U.$('#pn-a', b).value, c = U.$('#pn-b', b).value, err = U.$('#pn-err', b);
           function proceed() {
-            if (!/^\d{4}$/.test(a)) { err.textContent = 'The PIN must be exactly 4 digits.'; return; }
+            if (a.length < 4) { err.textContent = 'The password must have at least 4 characters.'; return; }
             if (a !== c) { err.textContent = 'The two PINs do not match.'; return; }
             hashPin(a, U.uid()).then(function (h) { s.pin = h; S.commit('settings'); A.closeSheet(); A.refresh(); U.toast('PIN saved'); });
           }

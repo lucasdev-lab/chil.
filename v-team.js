@@ -35,7 +35,7 @@
       if (w.role === 'staff' && !sh.length) { setSession(null); A.screen('', '<div class="pad center" style="justify-content:center"><h2>Shop paused</h2><p class="mute">Your shop is paused by the owner. Please talk to the owner.</p><button class="btn" id="b">Back</button></div>', function (r) { U.$('#b', r).onclick = function () { A.whoScreen(); }; }); return; }
       // staff land in one of their shops
       if (sh && sh.length && sh.indexOf(S.profiles().active) < 0) { if (S.switchTo(sh[0])) { try { sessionStorage.removeItem('chil.last'); } catch (e) { /* ignore */ } location.reload(); return; } }
-      A.shell(); A.go('home', true); if (done) done();
+      A.clearScreen(); A.shell(); A.go('home', true); if (done) done();
     }
     function list() {
       A.screen('', '<div class="pad center" style="justify-content:center">' + C.Logo.icon(64) + '<h2 style="margin-top:14px">Who is using Chil?</h2><div style="width:100%;max-width:320px">' +
@@ -54,10 +54,24 @@
     function keypad(msg) {
       var nm = pick === 'owner' ? 'Owner' : (t.staff.filter(function (x) { return x.id === pick; })[0] || {}).name;
       A.pinPad({
-        title: nm, sub: msg || 'Type your 4 digit PIN', back: { label: 'Back', fn: list },
+        title: nm, sub: msg || 'Type your password, then press Go', back: { label: 'Back', fn: list },
+        extra: (pick === 'owner' && C.Cloud && C.Cloud.signedIn && C.Cloud.signedIn() ? '<button type="button" class="hint" id="pin-mail" style="text-decoration:underline;margin-top:6px">Forgot it? Log in with my email</button>' : ''),
+        mount: function (root) {
+          var m = U.$('#pin-mail', root); if (!m) return;
+          m.onclick = function () {
+            var em = (C.Cloud.user() || {}).email || '';
+            A.sheet('<h2>Log in with your email</h2><p class="mute">' + U.esc(em) + '</p><label class="f">Your cloud password</label><input class="in" id="ml-pw" type="password" autocomplete="current-password" maxlength="60"><label class="chk"><input type="checkbox" id="ml-show"> Show password</label><div class="err" id="ml-err"></div><button type="button" class="btn block" id="ml-go" style="min-height:52px">Go</button>', function (b) {
+              U.$('#ml-show', b).onchange = function () { U.$('#ml-pw', b).type = this.checked ? 'text' : 'password'; };
+              U.$('#ml-go', b).onclick = function () {
+                var btn = U.$('#ml-go', b); btn.disabled = true; btn.textContent = 'Please wait...';
+                C.Cloud.signIn(em, U.$('#ml-pw', b).value).then(function () { A.closeSheet(); afterLogin({ role: 'owner', id: 'owner' }); }, function (e) { btn.disabled = false; btn.textContent = 'Go'; U.$('#ml-err', b).textContent = C.Cloud.friendly(e); });
+              };
+            });
+          };
+        },
         submit: function (pin) {
           var stored = pick === 'owner' ? t.ownerPin : (t.staff.filter(function (x) { return x.id === pick; })[0] || {}).pin;
-          return checkPin(pin, stored).then(function (ok) { if (ok) { afterLogin({ role: pick === 'owner' ? 'owner' : 'staff', id: pick }); return true; } return 'Wrong PIN. Try again.'; });
+          return checkPin(pin, stored).then(function (ok) { if (ok) { afterLogin({ role: pick === 'owner' ? 'owner' : 'staff', id: pick }); return true; } return 'Wrong password. Try again.'; });
         }
       });
     }
@@ -134,7 +148,7 @@
   };
 
   /* ---------- team and shops (owner) ---------- */
-  function pinFields(id) { return '<input class="in" id="' + id + '" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit PIN" autocomplete="off">'; }
+  function pinFields(id) { return '<input class="in" id="' + id + '" type="password" maxlength="40" autocomplete="off" placeholder="Password (4 or more characters)" autocomplete="off">'; }
   A.V.team = {
     html: function () {
       var t = team(), P = S.profiles(), h = '<h1 class="page-title">Team and shops</h1>';
@@ -157,10 +171,10 @@
         });
       };
       U.$('#t-opin', root).onclick = function () {
-        A.sheet('<h2>Owner PIN</h2><p class="mute">Choose 4 digits you will remember. Staff must not know it.</p>' + pinFields('p1') + '<div class="gap"></div>' + pinFields('p2').replace('4-digit PIN', 'Type it again') + '<div class="err" id="e"></div><button class="btn block" id="p-go" style="margin-top:10px">Save PIN</button>', function (b) {
+        A.sheet('<h2>Owner PIN</h2><p class="mute">Choose a password you will remember (4 or more characters). Staff must not know it.</p>' + pinFields('p1') + '<div class="gap"></div>' + pinFields('p2').replace('4-digit PIN', 'Type it again') + '<div class="err" id="e"></div><button class="btn block" id="p-go" style="margin-top:10px">Save PIN</button>', function (b) {
           U.$('#p-go', b).onclick = function () {
             var a = U.$('#p1', b).value, c = U.$('#p2', b).value;
-            if (!/^\d{4}$/.test(a)) { U.$('#e', b).textContent = 'Use exactly 4 digits.'; return; } if (a !== c) { U.$('#e', b).textContent = 'The two PINs are different.'; return; }
+            if (a.length < 4) { U.$('#e', b).textContent = 'Use at least 4 characters.'; return; } if (a !== c) { U.$('#e', b).textContent = 'The two PINs are different.'; return; }
             hashPin(a).then(function (h) { var tt = team(); tt.ownerPin = h; S.setTeam(tt); A.closeSheet(); A.refresh(); U.toast('Owner PIN saved'); });
           };
         });
@@ -171,7 +185,7 @@
           P.map(function (p) { return '<label class="always"><input type="checkbox" class="s-sh" value="' + p.id + '"' + (p.id === S.profiles().active ? ' checked' : '') + '> <span>' + U.esc(p.name) + '</span></label>'; }).join('') + '<div class="err" id="e"></div><button class="btn block" id="s-go" style="margin-top:10px">Save</button>', function (b) {
           U.$('#s-go', b).onclick = function () {
             var n = U.$('#s-name', b).value.trim(), pin = U.$('#s-pin', b).value, sh = U.$$('.s-sh', b).filter(function (x) { return x.checked; }).map(function (x) { return x.value; });
-            if (!n) { U.$('#e', b).textContent = 'Type their name.'; return; } if (!/^\d{4}$/.test(pin)) { U.$('#e', b).textContent = 'Their PIN is 4 digits.'; return; } if (!sh.length) { U.$('#e', b).textContent = 'Pick at least one shop.'; return; }
+            if (!n) { U.$('#e', b).textContent = 'Type their name.'; return; } if (pin.length < 4) { U.$('#e', b).textContent = 'The password needs at least 4 characters.'; return; } if (!sh.length) { U.$('#e', b).textContent = 'Pick at least one shop.'; return; }
             hashPin(pin).then(function (h) { var tt = team(); tt.staff.push({ id: U.uid(), name: n, pin: h, shops: sh }); S.setTeam(tt); A.closeSheet(); A.refresh(); U.toast(n + ' added'); });
           };
         });
@@ -183,7 +197,7 @@
         var s = team().staff.filter(function (x) { return x.id === id; })[0]; if (!s) return;
         A.sheet('<h2>' + (replace ? 'Replace ' + U.esc(s.name) : 'New PIN for ' + U.esc(s.name)) + '</h2>' + (replace ? '<p class="mute">Their old entries stay in the books with the old name. The new person starts fresh.</p><label class="f">New person\'s name</label><input class="in" id="r-name" maxlength="24">' : '') + '<label class="f">New PIN</label>' + pinFields('r-pin') + '<div class="err" id="e"></div><button class="btn block" id="r-go" style="margin-top:10px">Save</button>', function (b) {
           U.$('#r-go', b).onclick = function () {
-            var pin = U.$('#r-pin', b).value, n = replace ? U.$('#r-name', b).value.trim() : ''; if (replace && !n) { U.$('#e', b).textContent = 'Type the new name.'; return; } if (!/^\d{4}$/.test(pin)) { U.$('#e', b).textContent = 'The PIN is 4 digits.'; return; }
+            var pin = U.$('#r-pin', b).value, n = replace ? U.$('#r-name', b).value.trim() : ''; if (replace && !n) { U.$('#e', b).textContent = 'Type the new name.'; return; } if (pin.length < 4) { U.$('#e', b).textContent = 'The password needs at least 4 characters.'; return; }
             hashPin(pin).then(function (h) { var tt = team(), x = tt.staff.filter(function (y) { return y.id === id; })[0]; x.pin = h; if (replace) { x.name = n; x.paused = false; } S.setTeam(tt); A.closeSheet(); A.refresh(); U.toast('Saved'); });
           };
         });

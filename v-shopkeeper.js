@@ -8,31 +8,26 @@
 
   /* ---------- the PIN pad (big buttons, a Go button you press yourself) ---------- */
   A.pinPad = function (o) {
-    var pin = '';
-    A.screen('', '<div class="pad center" style="justify-content:center">' + (o.logo ? C.Logo.icon(64) : '') + '<h2 style="margin-top:10px">' + U.esc(o.title) + '</h2><p class="mute">' + U.esc(o.sub || 'Type your 4 digit PIN') + '</p>' +
-      '<div class="pin-dots" id="pd"><i></i><i></i><i></i><i></i></div><div class="err" id="pin-err" style="min-height:22px"></div>' +
-      '<div class="keypad big">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].map(function (k) { return k === '' ? '<span></span>' : '<button type="button" data-k="' + k + '" aria-label="' + (k === '⌫' ? 'Delete' : k) + '">' + k + '</button>'; }).join('') + '</div>' +
-      '<button type="button" class="btn block pin-go" id="pin-go" disabled>Go</button>' +
-      (o.back ? '<button type="button" class="hint" id="pin-back" style="text-decoration:underline;margin-top:6px">' + U.esc(o.back.label) + '</button>' : '') + (o.extra || '') + '</div>', function (root) {
-      var dots = U.$$('#pd i', root), go = U.$('#pin-go', root), err = U.$('#pin-err', root), busy = false;
-      function paint() { dots.forEach(function (d, i) { d.classList.toggle('on', i < pin.length); }); go.disabled = pin.length < 4; }
-      U.$$('[data-k]', root).forEach(function (b) {
-        b.onclick = function () {
-          if (busy) return; err.textContent = '';
-          var k = b.getAttribute('data-k'); if (k === '⌫') pin = pin.slice(0, -1); else if (pin.length < 4) pin += k;
-          try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) { /* ignore */ }
-          paint();
-        };
-      });
-      go.onclick = function () {
-        if (pin.length < 4 || busy) return; busy = true; go.textContent = 'Checking...';
-        Promise.resolve(o.submit(pin)).then(function (res) {
+    A.screen('', '<div class="pad" style="justify-content:center">' + (o.logo ? '<div class="center">' + C.Logo.icon(56) + '</div>' : '') + '<h2 class="center" style="margin-top:12px">' + U.esc(o.title) + '</h2><p class="mute center">' + U.esc(o.sub || 'Type your password, then press Go') + '</p>' +
+      '<label class="f">Password</label><input class="in" id="pw-in" type="password" autocomplete="off" autocapitalize="off" maxlength="60">' +
+      '<label class="chk"><input type="checkbox" id="pw-show"> Show password</label><div class="err" id="pin-err" style="min-height:22px"></div>' +
+      '<button type="button" class="btn block pin-go" id="pin-go" style="min-height:56px">Go</button>' +
+      '<div class="center">' + (o.back ? '<button type="button" class="hint" id="pin-back" style="text-decoration:underline;margin-top:8px">' + U.esc(o.back.label) + '</button>' : '') + (o.extra || '') + '</div></div>', function (root) {
+      var inp = U.$('#pw-in', root), go = U.$('#pin-go', root), err = U.$('#pin-err', root), busy = false;
+      U.$('#pw-show', root).onchange = function () { inp.type = this.checked ? 'text' : 'password'; };
+      function submit() {
+        if (busy) return; if (!inp.value) { err.textContent = 'Type your password first.'; return; }
+        busy = true; go.textContent = 'Checking...'; err.textContent = '';
+        Promise.resolve(o.submit(inp.value)).then(function (res) {
           busy = false; go.textContent = 'Go'; if (res === true) return;
-          pin = ''; paint(); err.textContent = typeof res === 'string' ? res : 'Wrong PIN. Try again.';
-        });
-      };
+          inp.value = ''; err.textContent = typeof res === 'string' ? res : 'Wrong password. Try again.'; inp.focus();
+        }, function () { busy = false; go.textContent = 'Go'; err.textContent = 'Something went wrong. Try again.'; });
+      }
+      go.onclick = submit;
+      inp.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); submit(); } };
       if (o.back) U.$('#pin-back', root).onclick = o.back.fn;
       if (o.mount) o.mount(root);
+      setTimeout(function () { try { inp.focus(); } catch (e) { /* ignore */ } }, 150);
     });
   };
 
