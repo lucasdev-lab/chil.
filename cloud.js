@@ -101,8 +101,8 @@
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) { var e = new Error((j.error && j.error.message) || 'ERROR'); e.code = (j.error && j.error.status) || ''; throw e; } return j; }); });
   }
   function gdoc(d) { var o = {}, f = d.fields || {}; Object.keys(f).forEach(function (k) { o[k] = fromFS(f[k]); }); o.id = d.name.split('/').pop(); return o; }
-  function gquery(a, field, value) {
-    return gfetch(a, 'POST', ':runQuery', { structuredQuery: { from: [{ collectionId: 'grants' }], where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } } } } })
+  function gquery(a, field, value, coll) {
+    return gfetch(a, 'POST', ':runQuery', { structuredQuery: { from: [{ collectionId: coll || 'grants' }], where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } } } } })
       .then(function (rows) { return (rows || []).filter(function (r) { return r.document; }).map(function (r) { return gdoc(r.document); }); });
   }
   function gid(owner, email) { return owner + '__' + String(email).trim().toLowerCase(); }
@@ -116,6 +116,15 @@
   Cloud.deleteGrant = function (email) { return token().then(function (a) { return gfetch(a, 'DELETE', '/grants/' + encodeURIComponent(gid(a.uid, email))); }); };
   Cloud.myGrants = function (a0) {
     return (a0 ? Promise.resolve(a0) : token()).then(function (a) { return gquery(a, 'email', String(a.email || '').toLowerCase()); });
+  };
+  // Refer a friend: the code is the first 8 characters of the account id. A claim is one small record per friend.
+  Cloud.refCode = function () { var a = auth(); return a ? String(a.uid).slice(0, 8) : ''; };
+  Cloud.refClaims = function () { return token().then(function (a) { return gquery(a, 'code', String(a.uid).slice(0, 8), 'referrals'); }); };
+  Cloud.refClaim = function (code) {
+    return token().then(function (a) {
+      if (!code || code === String(a.uid).slice(0, 8)) return false;
+      return gfetch(a, 'PATCH', '/referrals/' + encodeURIComponent(code + '__' + a.uid), { fields: toFS({ code: code, friend: a.uid, at: Date.now() }).mapValue.fields }).then(function () { return true; });
+    });
   };
   Cloud.sendVerify = function () { return token().then(function (a) { return post('https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=' + fb().apiKey, { requestType: 'VERIFY_EMAIL', idToken: a.idToken }); }); };
   Cloud.checkVerified = function () {

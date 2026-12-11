@@ -260,7 +260,7 @@
     },
     setProfileName: function (n, id) { var r = readReg(); if (!r) return; r.list.forEach(function (x) { if (x.id === (id || active)) x.name = n; }); writeReg(r); },
     addProfile: function (name, type) {
-      var r = readReg(), n = 2; while (r.list.some(function (x) { return x.id === 'p' + n; })) n++;
+      var r = readReg() || { active: active, list: [{ id: active, name: 'My shop', type: 'business' }] }, n = 2; while (r.list.some(function (x) { return x.id === 'p' + n; })) n++;
       var id = 'p' + n, ns = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
       ns.mode = type; ns.shopName = name; ns.setupDone = type !== 'business'; if (type !== 'business') { ns.installedAt = new Date().toISOString(); }
       try { localStorage.setItem(keyOf('settings', id), JSON.stringify(ns)); } catch (e) { return null; }

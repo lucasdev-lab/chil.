@@ -332,6 +332,7 @@
   /* ---------- rendering ---------- */
   var NAV = [['home', 'Home', 'home', 't'], ['stock', 'Stock', 'stock', 'a'], ['add', 'Add', 'plus'], ['money', 'Money', 'money', 'b'], ['reports', 'Reports', 'reports', 'v']];
   var NAV_G = [['money', 'Records', 'home', 't'], ['biz', 'Group', 'people', 'b'], ['add', 'Add', 'plus'], ['debts', 'Debts', 'stock', 'a'], ['menu', 'More', 'reports', 'v']];
+  var NAV_I = [['home', 'Home', 'home', 't'], ['earn', 'Earnings', 'reports', 'a'], ['add', 'Add', 'plus'], ['money', 'Money', 'money', 'b'], ['ispend', 'Spending', 'spend', 'v']];
   var NAV_S = [['home', 'Today', 'home', 't'], ['stock', 'Stock', 'stock', 'a'], ['add', 'Add', 'plus'], ['money', 'Money', 'money', 'b'], ['switch', 'Switch', 'people', 'v']];
   var HOME_TABS = ['home', 'confirm', 'today', 'notes'];
   var MORE_TABS = ['team', 'shops', 'menu', 'money', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
@@ -341,7 +342,7 @@
     var grp = A.mode && A.mode() !== 'business';
     document.body.setAttribute('data-mode', grp ? A.mode() : 'business');
     var role = A.role ? A.role() : 'owner', staff = role === 'staff';
-    var nav = (staff ? NAV_S : grp ? NAV_G : NAV).map(function (t) {
+    var nav = (staff ? NAV_S : (A.indiv && A.indiv()) ? NAV_I : grp ? NAV_G : NAV).map(function (t) {
       if (t[0] === 'add') return '<button class="add" data-tab="add" aria-label="Enter today"><span>' + A.IC.plus + '</span></button>';
       var on = A.st.tab === t[0] || (t[0] === 'biz' && A.st.tab === 'sum' && A.st.sumSub === 'biz') || (t[0] === 'menu' && MORE_TABS.indexOf(A.st.tab) >= 0 && A.st.tab !== 'money' && A.st.tab !== 'debts') || (t[0] === 'home' && HOME_TABS.indexOf(A.st.tab) >= 0) || (t[0] === 'reports' && MORE_TABS.indexOf(A.st.tab) >= 0 && A.st.tab !== 'money');
       return '<button data-tab="' + t[0] + '" class="c-' + t[3] + (on ? ' on' : '') + '"><span class="ic">' + A.IC[t[2]] + '</span>' + t[1] + '</button>';
@@ -364,9 +365,11 @@
 
   A.drawer = function () {
     var items = [['money', 'money', 'Money', 'Today, this month, all time'], ['customers', 'people', A.L ? A.L('cust') : 'People', 'Ranked by what they spent'], ['debts', 'debt', 'Debts', 'Who owes you, who you owe'], ['bank', 'bank', 'Bank', 'Bank balances'], ['spend', 'spend', 'Expenditure', 'Money out by category'], ['calc', 'calc', 'Calculator', 'Quick sums'], ['search', 'search', 'Search', 'Names, amounts, codes'], ['help', 'help', 'Help', 'Guide, answers, training'], ['team', 'people', 'Team and shops', 'Shops, staff, PINs'], ['shops', 'people', 'All shops together', 'Every shop at once'], ['more', 'gear', 'Settings', 'Shop, backup, subscription'], ['switch', 'people', 'Switch space', 'Business owner, Shopkeeper'], ['theme', 'gear', 'Theme', '20 colours with maths writing']];
+    items.push(['refer', 'people', 'Refer a friend', 'Earn 100 tokens for each friend']);
+    if (A.indiv && A.indiv()) items = items.filter(function (i) { return ['customers', 'team', 'shops', 'spend'].indexOf(i[0]) < 0; });
     var role = A.role ? A.role() : 'owner';
     A.sheet('<h2>Menu</h2>' + items.map(function (i) { return '<button class="menu-it" data-go="' + i[0] + '"><span class="mi">' + A.IC[i[1]] + '</span><span class="grow"><b>' + U.esc(i[2]) + '</b><small>' + U.esc(i[3]) + '</small></span><span class="chev">›</span></button>'; }).join('') + (A.role && S.team().staff.length ? '<button class="menu-it" data-go="who"><span class="mi">' + A.IC.people + '</span><span class="grow"><b>Switch user</b><small>Owner or staff</small></span><span class="chev">›</span></button>' : ''), function (b) {
-      U.$$('[data-go]', b).forEach(function (x) { x.onclick = function () { var g = x.getAttribute('data-go'); A.closeSheet(); if (g === 'theme') { setTimeout(function () { A.themeSheet(); }, 260); } else if (g === 'switch') { if (A.switchSpaceSheet) A.switchSpaceSheet(); } else if (g === 'who') { if (A.lockNow) A.lockNow(); else A.go('who'); } else A.go(g); }; });
+      U.$$('[data-go]', b).forEach(function (x) { x.onclick = function () { var g = x.getAttribute('data-go'); A.closeSheet(); if (g === 'refer') { setTimeout(function () { A.referSheet(); }, 260); } else if (g === 'theme') { setTimeout(function () { A.themeSheet(); }, 260); } else if (g === 'switch') { if (A.switchSpaceSheet) A.switchSpaceSheet(); } else if (g === 'who') { if (A.lockNow) A.lockNow(); else A.go('who'); } else A.go(g); }; });
     });
   };
 

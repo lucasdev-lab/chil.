@@ -87,26 +87,29 @@
       (s.shops || []).forEach(function (x) { S.dropProfile(x.local); });
       try { localStorage.removeItem(KEY); localStorage.removeItem('chil.sk.inbox'); } catch (e) { /* ignore */ }
       C.Cloud.signOut();
-      var hasOwner = S.allProfiles().some(function (p) { return !p.remote; });
+      var hasOwner = S.allProfiles().some(function (p) { return !p.remote && p.type !== 'individual'; });
       try { if (hasOwner) localStorage.setItem(SPACE, 'owner'); else { localStorage.removeItem(SPACE); localStorage.removeItem(ROLE); } } catch (e) { /* ignore */ }
       location.reload();
     },
     // Make sure the shop that is open belongs to the space we are in.
     align: function () {
-      var sp = SK.space() || 'owner', want = sp === 'shopkeeper';
+      var sp = SK.space() || 'owner';
       var P = S.allProfiles(), cur = S.profiles().active, curP = P.filter(function (p) { return p.id === cur; })[0];
-      if (curP && !!curP.remote === want) return false;
-      var t = P.filter(function (p) { return !!p.remote === want; })[0]; if (!t) return false;
+      if (curP && SK.inSpace(curP, sp)) return false;
+      var t = P.filter(function (p) { return SK.inSpace(p, sp); })[0]; if (!t) return false;
       S.switchTo(t.id); S.init(); return true;
     },
     switchTo: function (sp) {
       try { localStorage.setItem(SPACE, sp); localStorage.setItem(ROLE, sp); sessionStorage.removeItem('chil.last'); sessionStorage.setItem('chil.picked', '1'); } catch (e) { /* ignore */ }
-      var want = sp === 'shopkeeper', t = S.allProfiles().filter(function (p) { return !!p.remote === want; })[0]; if (t) S.switchTo(t.id);
+      var t = S.allProfiles().filter(function (p) { return SK.inSpace(p, sp); })[0];
+      if (!t && sp === 'individual') { var id = S.addProfile('My money', 'individual'); if (id) S.switchTo(id); }
+      else if (t) S.switchTo(t.id);
       location.reload();
     }
   };
 
-  S.setSpaceFilter(function (p) { return SK.space() === 'shopkeeper' ? !!p.remote : !p.remote; });
+  SK.inSpace = function (p, sp) { sp = sp || SK.space() || 'owner'; return sp === 'shopkeeper' ? !!p.remote : sp === 'individual' ? (!p.remote && p.type === 'individual') : (!p.remote && p.type !== 'individual'); };
+  S.setSpaceFilter(function (p) { return SK.inSpace(p); });
 
   /* ---------- who are you? (first time on a phone) ---------- */
   // Ask which space to open when this phone has none chosen yet, or the person did not tick "Remember my choice".
@@ -119,6 +122,7 @@
   A.spaceList = function () {
     var out = [{ id: 'owner', name: 'Business owner', note: 'My own business and shops' }];
     out.push({ id: 'shopkeeper', name: 'Shopkeeper', note: SK.has() ? 'Run the shops an owner gave me' : 'Log in with the email an owner added' });
+    out.push({ id: 'individual', name: 'Individual', note: 'My own money: earnings and spending' });
     return out;
   };
   A.roleScreen = function (ownerNext) {
@@ -130,6 +134,7 @@
         b.onclick = function () {
           var r = b.getAttribute('data-r'); try { localStorage.setItem(REM, U.$('#rm', root).checked ? '1' : '0'); sessionStorage.setItem('chil.picked', '1'); } catch (e) { /* ignore */ }
           if (r === 'owner') { SK.setSpace('owner'); if (SK.align()) { location.reload(); return; } ownerNext(); }
+          else if (r === 'individual') SK.switchTo('individual');
           else if (SK.has() && SK.status() !== 'waiting') SK.switchTo('shopkeeper');
           else A.skLogin('in');
         };
