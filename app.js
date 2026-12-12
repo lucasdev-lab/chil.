@@ -22,6 +22,13 @@
     if (!A.V[last] || last === 'add') last = 'home';
     if (A.needWho && A.needWho()) { A.whoScreen(function () { A.go('home', true); }); return; }
     A.go(last, true);
+    try {
+      var cl = C.Cloud;
+      if (cl && cl.enabled() && cl.signedIn() && !(C.SK && C.SK.active())) {
+        if (!localStorage.getItem('chil.cloud.init')) setTimeout(function () { cl.firstSync(); }, 1500);
+        setTimeout(function () { cl.actPull().then(function (ch) { if (ch) location.reload(); }); }, 2500);
+      }
+    } catch (e) { /* ignore */ }
   }
 
   function afterActivation() {
@@ -56,6 +63,7 @@
         var SK = C.SK; if (SK && SK.align) { try { SK.align(); } catch (e) { /* ignore */ } }
         if (SK && SK.active()) { if (SK.blocked()) A.skBlocked(); else if (SK.status() !== 'ok') A.skWaiting(); else start(); return; }
         if (SK && SK.needRole()) { A.roleScreen(ownerPath); return; }
+        if (C.Cloud && C.Cloud.enabled() && !C.Cloud.signedIn() && !(SK && SK.space() === 'shopkeeper')) { A.loginGate(); return; }
         ownerPath();
       }
       if (!A.privacy.accepted()) { A.privacy.screen(gate); return; }

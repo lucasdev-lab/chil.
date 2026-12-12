@@ -194,6 +194,35 @@
     S[fn] = function () { var r = o.apply(S, arguments); mark('reg'); Cloud.schedule(); return r; };
   });
 
+  /* ---- the light check every 90 seconds ---- */
+  function pingKey(pre) { return (OWN || (auth() || {}).uid || '') + '/' + pre; }
+  function setPing(pre, t) { var m = get('chil.cloud.pings', {}); m[pingKey(pre)] = t; put('chil.cloud.pings', m); }
+  var polls = 0;
+  Cloud.light = function () {
+    if (busy || document.hidden || !auth() || !fb()) return Promise.resolve(null);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(null);
+    polls++; if (polls % 20 === 0) return Cloud.sync(false, null, true);
+    var SK = C.SK && C.SK.active() ? C.SK : null, jobs;
+    try { jobs = SK ? SK.jobs() : [{ owner: null, ids: ['reg'].concat(profIds()) }]; } catch (e) { return Cloud.sync(false, null, true); }
+    if (SK && SK.blocked && SK.blocked()) return Promise.resolve(null);
+    return token().then(function (a) {
+      var changed = false, seq = Promise.resolve(), m = get('chil.cloud.pings', {}), seen = {};
+      jobs.forEach(function (job) {
+        var ids = job.owner ? (job.shops || []).map(function (s) { return s.pid; }) : job.ids;
+        ids.forEach(function (id) {
+          seq = seq.then(function () {
+            OWN = job.owner || null; var k = pingKey(id);
+            return fs(a, 'GET', '/' + id + '__ping').then(function (d) { var t = d && d.fields && d.fields.t ? +d.fields.t.integerValue : 0; if (t) { seen[k] = t; if (t !== m[k]) changed = true; } }, function () { changed = true; });
+          });
+        });
+      });
+      return seq.then(function () {
+        OWN = null; if (!changed) return null;
+        return Cloud.sync(false, null, true).then(function (r) { if (r && !r.ask) { var m2 = get('chil.cloud.pings', {}); Object.keys(seen).forEach(function (k) { if (!(m2[k] >= seen[k])) m2[k] = seen[k]; }); put('chil.cloud.pings', m2); } return r; });
+      });
+    }).catch(function () { OWN = null; return null; });
+  };
+
   /* ---- sync ---- */
   Cloud.schedule = function () {
     if (!auth() || !fb()) return; clearTimeout(timer);
@@ -205,7 +234,7 @@
   function one(a, job, force) {
     var staff = !!job.owner;
     return (staff ? probeRemote(a, job.shops) : listRemote(a)).then(function (remote) {
-      var items = staff ? staffItems(job.shops) : localItems(), synced = get(SY, {}), pulled = 0, pushed = 0, seq = Promise.resolve(), ts = get(TS, {});
+      var pushedCids = {}, items = staff ? staffItems(job.shops) : localItems(), synced = get(SY, {}), pulled = 0, pushed = 0, seq = Promise.resolve(), ts = get(TS, {});
       if (!staff) {
         var firstTime = !get('chil.cloud.init', false);
         if (firstTime && !force) {
@@ -227,7 +256,7 @@
       function doPush(it) {
         var t = Date.now();
         return pushItem(a, it.cid, it.raw, t, remote[it.cid]).then(function () {
-          synced[it.id] = t; ts[it.reg ? 'reg' : it.id] = t; pushed++; if (it.reg) put(RH, regSig(it.raw));
+          synced[it.id] = t; ts[it.reg ? 'reg' : it.id] = t; pushed++; pushedCids[it.cid] = 1; if (it.reg) put(RH, regSig(it.raw));
         });
       }
       // both phone and cloud changed since the last sync: join the two, never overwrite
@@ -255,6 +284,12 @@
         if (seen[cid] || force === 'phone') return;
         var m = /^(.*?)__(.*)$/.exec(cid); if (!m) return;
         seq = seq.then(function () { return doPull({ id: cid, cid: cid, pid: m[1], key: m[2], reg: m[1] === 'reg' }); });
+      });
+      // leave a tiny "something changed" note per set of records, so other phones need only one small read to know
+      seq = seq.then(function () {
+        var pinged = {}, ps = [];
+        Object.keys(pushedCids).forEach(function (cid) { var pre = cid.split('__')[0]; if (pinged[pre]) return; pinged[pre] = 1; var t = Date.now(); ps.push(fs(a, 'PATCH', '/' + pre + '__ping', { fields: { t: { integerValue: String(t) } } }).then(function () { setPing(pre, t); }, function () { /* ignore */ })); });
+        return Promise.all(ps);
       });
       return seq.then(function () { put(SY, synced); put(TS, ts); if (!staff) { try { localStorage.setItem('chil.cloud.init', '1'); } catch (e) { /* ignore */ } } return { pulled: pulled, pushed: pushed }; });
     });
@@ -332,6 +367,36 @@
     });
   }
   Cloud.authSheet = authSheet;
+  Cloud.firstSync = firstSync;
+  Cloud.friendly = friendly;
+  Cloud.hasData = hasData;
+  // the plan follows the account: keep the activation code in the account so a new phone picks it up
+  // short activation codes live in the `codes` collection
+  Cloud.codeGet = function (code) {
+    return token().then(function (a) { return fetch(DOCS() + '/codes/' + encodeURIComponent(code), { headers: { 'Authorization': 'Bearer ' + a.idToken } }); })
+      .then(function (r) { if (r.status === 404) return null; return r.json().then(function (j) { if (!r.ok) throw new Error('ERROR'); return j; }); });
+  };
+  Cloud.codeRedeem = function (code, uid, end) {
+    var q = ['status', 'owner', 'usedAt', 'end'].map(function (k) { return 'updateMask.fieldPaths=' + k; }).join('&');
+    return token().then(function (a) { return fetch(DOCS() + '/codes/' + encodeURIComponent(code) + '?' + q, { method: 'PATCH', headers: { 'Authorization': 'Bearer ' + a.idToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { status: { stringValue: 'used' }, owner: { stringValue: uid }, usedAt: { integerValue: String(Date.now()) }, end: { stringValue: end || '' } } }) }); })
+      .then(function (r) { if (!r.ok) throw new Error('ERROR'); return r.json(); });
+  };
+  Cloud.actSave = function () {
+    if (!auth() || !fb() || (C.SK && C.SK.active())) return Promise.resolve();
+    var code = C.Act.code(), free = C.Act.isFree(); if (!code && !free) return Promise.resolve();
+    return token().then(function (a) { return fs(a, 'PATCH', '/activation', { fields: { code: { stringValue: code }, free: { booleanValue: free }, at: { integerValue: String(Date.now()) } } }); }).catch(function () { /* ignore */ });
+  };
+  Cloud.actPull = function () {
+    if (!auth() || !fb() || (C.SK && C.SK.active())) return Promise.resolve(false);
+    if (C.Act.code() || C.Act.isFree()) return Cloud.actSave().then(function () { return false; });
+    return token().then(function (a) { return fs(a, 'GET', '/activation'); }).then(function (d) {
+      var f = d && d.fields; if (!f) return false;
+      var code = (f.code || {}).stringValue || '';
+      if (code) return C.Act.activate(code).then(function (r) { return !!r.ok; });
+      if ((f.free || {}).booleanValue) { C.Act.useFree(); return true; }
+      return false;
+    }).catch(function () { return false; });
+  };
   Cloud.auth = auth;
   Cloud.signedIn = function () { return !!auth(); };
 
@@ -360,5 +425,5 @@
   });
   window.addEventListener('online', function () { Cloud.schedule(); });
   // while the app is open, look for new entries from other phones every minute and a half
-  setInterval(function () { if (!document.hidden && auth() && fb()) Cloud.sync(false, null, true); }, 90000);
+  setInterval(function () { Cloud.light(); }, 90000);
 })();

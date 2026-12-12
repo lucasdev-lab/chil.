@@ -57,6 +57,10 @@
   };
   function reasonText(r) {
     if (r.reason === 'ended') return 'That code already ended on ' + U.fmtDayYear(r.end) + '. Ask the seller for a new one.';
+    if (r.reason === 'login') return 'Log in to your Chil account first, then type the code again.';
+    if (r.reason === 'net') return 'No internet. Connect and try again.';
+    if (r.reason === 'used') return 'That code was already used on another account. Ask the seller.';
+    if (r.reason === 'revoked') return 'That code has been switched off. Ask the seller.';
     return 'That code is not valid for this phone. Check it was copied fully, or ask the seller.';
   }
   function planName(t) { return t === 'trial' ? 'Free trial' : t === 'lifetime' ? 'Never expires' : t === 'free' ? 'Preview' : 'Subscription'; }

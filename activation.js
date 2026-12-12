@@ -47,9 +47,18 @@
     return null;
   }
 
+  // When someone is logged in, the plan belongs to the account: the ID shown to the seller is made from the account.
+  function h53(str, seed) { var h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed; for (var i = 0, ch; i < str.length; i++) { ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); } h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); return [h1 >>> 0, h2 >>> 0]; }
+  function acctId() {
+    try { var a = JSON.parse(localStorage.getItem('chil.cloud') || 'null'); if (!a || !a.uid) return ''; var x = h53(String(a.uid), 7), y = h53(String(a.uid), 19), n = [x[0], x[1], y[0], y[1]], out = '', i; for (i = 0; i < 10; i++) out += DEVICE_ALPHA.charAt((n[i % 4] >>> ((i >> 2) * 5)) & 31); return out; } catch (e) { return ''; }
+  }
   var Act = {
     info: null, // {ok, type, end} once loaded
+    code: function () { return readAct().code || ''; },
+    isFree: function () { return !!readAct().free; },
+    legacyId: function () { var a = readAct(); return a.deviceId && a.deviceId.length === 10 ? a.deviceId : ''; },
     deviceId: function () {
+      var ai = acctId(); if (ai) return ai;
       var a = readAct();
       if (!a.deviceId || a.deviceId.length !== 10) { a.deviceId = newDeviceId(); writeAct(a); }
       return a.deviceId;
@@ -76,8 +85,10 @@
     load: async function () {
       if (!window.CHIL_CONFIG.REQUIRE_ACTIVATION) { Act.info = { ok: true, type: 'free', end: null }; return; }
       var a = readAct();
+      if (a.sc && a.code) { Act.info = { ok: true, type: a.sc.type, tier: a.sc.tier, end: a.sc.end }; setTimeout(function () { Act.recheck(); }, 5000); return; }
       if (a.code && Act.supported()) {
         var v = await Act.verify(Act.deviceId(), a.code);
+        if (!v && Act.legacyId()) v = await Act.verify(Act.legacyId(), a.code);
         if (v) { Act.info = { ok: true, type: v.type, tier: v.tier, end: v.end }; return; }
       }
       // The free plan: no code, up to 15 messages a day.
@@ -89,8 +100,8 @@
     dailyLimit: function () { var t = Act.tier(); return t === 4 ? 15 : t === 1 ? 50 : t === 2 ? 100 : null; },
     tierName: function () { var t = Act.tier(); return t === 4 ? 'Lite (up to 15 messages a day)' : t === 1 ? 'Small (up to 50 messages a day)' : t === 2 ? 'Medium (up to 100 messages a day)' : t === 3 ? 'Large (more than 100 a day)' : ''; },
     isBlocked: function () {
-      var me = normId(Act.deviceId());
-      return (window.CHIL_CONFIG.BLOCKED || []).some(function (x) { return normId(x) === me; });
+      var me = normId(Act.deviceId()), old = normId(Act.legacyId());
+      return (window.CHIL_CONFIG.BLOCKED || []).some(function (x) { var n = normId(x); return n === me || (old && n === old); });
     },
 
     // What the app should do right now. kind: none | blocked | clock | expired | grace | warn | ok
@@ -114,11 +125,47 @@
       return s;
     },
 
-    useFree: function () { var a = readAct(); a.free = true; writeAct(a); Act.info = { ok: true, type: 'lite', tier: 4, end: null }; },
+    useFree: function () { var a = readAct(); a.free = true; writeAct(a); Act.info = { ok: true, type: 'lite', tier: 4, end: null }; if (C.Cloud && C.Cloud.actSave) C.Cloud.actSave(); },
+
+    // Short 12-character codes are checked in the cloud (Firebase). Resolves like activate().
+    isShort: function (code) { var n = normId(code); return n.length === 12; },
+    activateShort: async function (code) {
+      var Cl = C.Cloud, n = normId(code);
+      if (!Cl || !Cl.signedIn || !Cl.signedIn()) return { ok: false, reason: 'login' };
+      var me = Cl.user().uid, d;
+      try { d = await Cl.codeGet(n); } catch (e) { return { ok: false, reason: 'net' }; }
+      if (!d) return { ok: false, reason: 'invalid' };
+      var f = d.fields || {}, st = (f.status || {}).stringValue, type = (f.type || {}).stringValue || 'paid';
+      var tier = +((f.tier || {}).integerValue || 0), days = +((f.days || {}).integerValue || 0), end = (f.end || {}).stringValue || null;
+      if (st === 'revoked') return { ok: false, reason: 'revoked' };
+      if (st === 'used') { if (((f.owner || {}).stringValue) !== me) return { ok: false, reason: 'used' }; }
+      else if (st === 'new') {
+        end = type === 'lifetime' ? '' : U.addDays(U.todayISO(), days);
+        try { await Cl.codeRedeem(n, me, end); } catch (e) { return { ok: false, reason: 'net' }; }
+      } else return { ok: false, reason: 'invalid' };
+      end = end || null;
+      var info = { ok: true, type: type, tier: tier, end: end };
+      if (type !== 'lifetime' && Act.state(info).kind === 'expired') return { ok: false, reason: 'ended', end: end };
+      var a = readAct(); a.code = n; a.sc = { type: type, tier: tier, end: end }; a.lastSeen = U.todayISO(); writeAct(a);
+      Act.info = info;
+      if (Cl.actSave) Cl.actSave();
+      return { ok: true, type: type, end: end };
+    },
+    // At start, with internet: a short code that was switched off or deleted stops working.
+    recheck: async function () {
+      var a = readAct(), Cl = C.Cloud;
+      if (!a.sc || !Cl || !Cl.signedIn || !Cl.signedIn()) return;
+      try {
+        var d = await Cl.codeGet(a.code), st = d && d.fields && (d.fields.status || {}).stringValue;
+        if (!d || st === 'revoked') { delete a.code; delete a.sc; writeAct(a); Act.info = { ok: false }; location.reload(); }
+      } catch (e) { /* offline: keep working */ }
+    },
 
     // Resolves {ok:true} or {ok:false, reason:'invalid'|'ended', end}.
     activate: async function (code) {
+      if (Act.isShort(code)) return Act.activateShort(code);
       var v = await Act.verify(Act.deviceId(), code);
+      if (!v && Act.legacyId()) v = await Act.verify(Act.legacyId(), code);
       if (!v) return { ok: false, reason: 'invalid' };
       var info = { ok: true, type: v.type, tier: v.tier, end: v.end };
       if (v.type !== 'lifetime') {
@@ -130,6 +177,7 @@
       a.lastSeen = U.todayISO(); // a fresh code from the seller resets the clock check
       writeAct(a);
       Act.info = info;
+      if (C.Cloud && C.Cloud.actSave) C.Cloud.actSave();
       return { ok: true, type: v.type, end: v.end };
     }
   };
