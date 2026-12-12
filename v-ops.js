@@ -460,7 +460,7 @@
       var key = st.repMonth || U.monthKey(U.todayISO()), tabs = [['over', 'Overview'], ['cmp', 'Compare'], ['bal', 'Balance'], ['books', 'Books']];
       var h = '<h1 class="page-title">Reports</h1><p class="sub">' + U.esc(bizName()) + '</p><div class="seg">' + tabs.map(function (t) { return '<button data-r="' + t[0] + '" class="' + (st.rep === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div><div class="stack">';
       h += st.rep === 'cmp' ? repCompare(key) : st.rep === 'bal' ? repBalance() : st.rep === 'books' ? repBooks(key) : repOver(key);
-      return h + '</div><button class="btn ghost block" data-go="menu" style="margin-top:12px">More tools: messages, debts, settings</button>';
+      return h + '</div>';
     },
     mount: function (root) {
       U.$$('[data-r]', root).forEach(function (b) { b.onclick = function () { st.rep = b.getAttribute('data-r'); A.refresh(); }; });
@@ -471,7 +471,6 @@
         if ((st.cg || 'month') === 'day') { var mk = st.cm || key, p = mk.split('-').map(Number), d = new Date(p[0], p[1] - 1 + s, 1); st.cm = d.getFullYear() + '-' + U.pad(d.getMonth() + 1); }
         else st.cy = '' + (+(st.cy || key.slice(0, 4)) + s);
         A.refresh(); }; });
-      U.$('[data-go]', root).onclick = function () { A.go('menu'); };
     }
   };
 })();

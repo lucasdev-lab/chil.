@@ -109,7 +109,7 @@
   Cloud.ownerGrants = function () { return token().then(function (a) { return gquery(a, 'owner', a.uid); }); };
   Cloud.saveGrant = function (g) {
     return token().then(function (a) {
-      var d = { owner: a.uid, email: String(g.email).trim().toLowerCase(), name: g.name, bizName: g.bizName || '', shops: g.shops || [], names: g.names || {}, paused: g.paused || [], active: g.active !== false, at: Date.now() };
+      var d = { owner: a.uid, email: String(g.email).trim().toLowerCase(), name: g.name, bizName: g.bizName || '', shops: g.shops || [], names: g.names || {}, paused: g.paused || [], active: g.active !== false, pending: !!g.pending, ans: g.ans || '', at: Date.now() };
       return gfetch(a, 'PATCH', '/grants/' + encodeURIComponent(gid(a.uid, d.email)), { fields: toFS(d).mapValue.fields });
     });
   };
@@ -397,6 +397,65 @@
       return false;
     }).catch(function () { return false; });
   };
+
+  /* ---- shared records for Socials, Jobs and hiring (plain Firestore, outside the owner's private data) ---- */
+  function venc(v) {
+    if (v === null || v === undefined) return { nullValue: null };
+    if (typeof v === 'string') return { stringValue: v };
+    if (typeof v === 'boolean') return { booleanValue: v };
+    if (typeof v === 'number') return Math.floor(v) === v ? { integerValue: String(v) } : { doubleValue: v };
+    if (Array.isArray(v)) return { arrayValue: { values: v.map(venc) } };
+    var f = {}; Object.keys(v).forEach(function (k) { f[k] = venc(v[k]); }); return { mapValue: { fields: f } };
+  }
+  function vdec(x) {
+    if (!x) return null;
+    if ('stringValue' in x) return x.stringValue; if ('booleanValue' in x) return x.booleanValue; if ('integerValue' in x) return +x.integerValue; if ('doubleValue' in x) return +x.doubleValue;
+    if ('arrayValue' in x) return (x.arrayValue.values || []).map(vdec);
+    if ('mapValue' in x) { var o = {}, f = x.mapValue.fields || {}; Object.keys(f).forEach(function (k) { o[k] = vdec(f[k]); }); return o; }
+    return null;
+  }
+  function ddoc(d) { var o = {}, f = d.fields || {}; Object.keys(f).forEach(function (k) { o[k] = vdec(f[k]); }); o.id = d.name.split('/').pop(); return o; }
+  function fields(o) { var f = {}; Object.keys(o).forEach(function (k) { f[k] = venc(o[k]); }); return f; }
+  var DB = Cloud.db = {
+    get: function (path) {
+      return token().then(function (a) { return fetch(DOCS() + '/' + path, { headers: { 'Authorization': 'Bearer ' + a.idToken } }); })
+        .then(function (r) { if (r.status === 404) return null; return r.json().then(function (j) { if (!r.ok) { var e = new Error('ERROR'); e.code = (j.error && j.error.status) || ''; throw e; } return ddoc(j); }); });
+    },
+    // where: [[field, 'EQUAL', value]], order: ['at', true(desc)]
+    query: function (parent, coll, where, order, limit) {
+      var q = { from: [{ collectionId: coll }] };
+      if (where && where.length) { var fl = where.map(function (w) { return { fieldFilter: { field: { fieldPath: w[0] }, op: w[1] || 'EQUAL', value: venc(w[2]) } }; }); q.where = fl.length === 1 ? fl[0] : { compositeFilter: { op: 'AND', filters: fl } }; }
+      if (order) q.orderBy = [{ field: { fieldPath: order[0] }, direction: order[1] ? 'DESCENDING' : 'ASCENDING' }];
+      if (limit) q.limit = limit;
+      return token().then(function (a) { return gfetch(a, 'POST', (parent ? '/' + parent : '') + ':runQuery', { structuredQuery: q }); })
+        .then(function (rows) { return (rows || []).filter(function (r) { return r.document; }).map(function (r) { return ddoc(r.document); }); });
+    },
+    // creates the record; fails if it exists
+    create: function (coll, id, obj) {
+      return token().then(function (a) { return gfetch(a, 'POST', '/' + coll + (id ? '?documentId=' + encodeURIComponent(id) : ''), { fields: fields(obj) }); });
+    },
+    // writes only these fields (creates the record if missing)
+    patch: function (path, obj) {
+      var q = Object.keys(obj).map(function (k) { return 'updateMask.fieldPaths=' + encodeURIComponent(k); }).join('&');
+      return token().then(function (a) { return gfetch(a, 'PATCH', '/' + path + '?' + q, { fields: fields(obj) }); });
+    },
+    set: function (path, obj) { return token().then(function (a) { return gfetch(a, 'PATCH', '/' + path, { fields: fields(obj) }); }); },
+    del: function (path) { return token().then(function (a) { return gfetch(a, 'DELETE', '/' + path); }); },
+    // add to counters; writes: [{path, inc:{field:n}, set:{field:v}}]
+    commit: function (writes) {
+      return token().then(function (a) {
+        var base = 'projects/' + fb().projectId + '/databases/(default)/documents/';
+        var w = writes.map(function (x) {
+          if (x.create) return { update: { name: base + x.path, fields: fields(x.create) }, currentDocument: { exists: false } };
+          if (x.set) { var o = { update: { name: base + x.path, fields: fields(x.set) }, updateMask: { fieldPaths: Object.keys(x.set) } }; if (x.inc) o.updateTransforms = Object.keys(x.inc).map(function (k) { return { fieldPath: k, increment: venc(x.inc[k]) }; }); return o; }
+          return { update: { name: base + x.path }, updateMask: { fieldPaths: [] }, updateTransforms: Object.keys(x.inc).map(function (k) { return { fieldPath: k, increment: venc(x.inc[k]) }; }) };
+        });
+        return gfetch(a, 'POST', ':commit', { writes: w });
+      });
+    }
+  };
+  Cloud.ADMIN = 'joviclucas777@gmail.com';
+  Cloud.isAdmin = function () { var a = auth(); return !!(a && String(a.email || '').toLowerCase() === Cloud.ADMIN); };
   Cloud.auth = auth;
   Cloud.signedIn = function () { return !!auth(); };
 

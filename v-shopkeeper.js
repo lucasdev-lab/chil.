@@ -217,13 +217,13 @@
   function bizShops() { return S.profiles().list.filter(function (p) { return p.type === 'business' && !p.remote; }); }
   function shopNames(g) { return (g.shops || []).map(function (id) { return (g.names || {})[id] || id; }).join(', ') || 'No shop yet'; }
   function card(list, state) {
-    var h = '<div class="card" id="sk-card"><h3>Shopkeepers on their own phones</h3><p class="hint" style="margin:0 0 8px">Type a shopkeeper\'s email. They choose "I am a Shopkeeper" on their phone, log in with it, and see only the shops you give them.</p>';
+    var h = '<div class="card" id="sk-card"><h3>Shopkeepers on their own phones</h3><p class="hint" style="margin:0 0 8px">Type a shopkeeper\'s email. They get a request in their bell and must say yes. Then they log in as Shopkeeper and see only the shops you give them.</p>';
     if (!C.Cloud || !C.Cloud.enabled()) return h + '<p class="hint">The cloud is not switched on in this app yet.</p></div>';
     if (!C.Cloud.signedIn()) return h + '<button class="btn block" id="sk-login">Log in to the cloud first</button></div>';
     if (state === 'err') h += '<p class="hint">Could not reach the cloud. Showing what was saved.</p>';
     h += list.length ? list.map(function (g) {
-      return '<div class="list-item" style="flex-wrap:wrap"><div class="grow"><b>' + U.esc(g.name) + (g.active ? '' : ' (paused)') + '</b><small>' + U.esc(g.email) + '</small><small>' + U.esc(shopNames(g)) + '</small></div>' +
-        '<div class="row" style="gap:6px;margin-top:6px;width:100%"><button class="btn small ghost grow" data-skp="' + U.esc(g.email) + '">' + (g.active ? 'Pause' : 'Let back in') + '</button><button class="btn small ghost grow" data-sks="' + U.esc(g.email) + '">Shops</button><button class="btn small ghost grow" data-skr="' + U.esc(g.email) + '">Replace</button><button class="btn small ghost grow" data-skx="' + U.esc(g.email) + '">Remove</button></div></div>';
+      return '<div class="list-item" style="flex-wrap:wrap"><div class="grow"><b>' + U.esc(g.name) + (g.pending ? ' (waiting for their answer)' : g.ans === 'no' && !g.active ? ' (said no)' : g.active ? '' : ' (paused)') + '</b><small>' + U.esc(g.email) + '</small><small>' + U.esc(shopNames(g)) + '</small></div>' +
+        (g.pending || g.ans === 'no' ? '<div class="row" style="gap:6px;margin-top:6px;width:100%"><button class="btn small ghost grow" data-skx="' + U.esc(g.email) + '">' + (g.pending ? 'Cancel request' : 'Remove') + '</button></div></div>' : '<div class="row" style="gap:6px;margin-top:6px;width:100%"><button class="btn small ghost grow" data-skp="' + U.esc(g.email) + '">' + (g.active ? 'Pause' : 'Let back in') + '</button><button class="btn small ghost grow" data-sks="' + U.esc(g.email) + '">Shops</button><button class="btn small ghost grow" data-skr="' + U.esc(g.email) + '">Replace</button><button class="btn small ghost grow" data-skx="' + U.esc(g.email) + '">Remove</button></div></div>');
     }).join('') : '<p class="hint">No shopkeepers yet.</p>';
     return h + '<button class="btn block" id="sk-add" style="margin-top:8px">+ Add a shopkeeper</button></div>';
   }
@@ -243,7 +243,7 @@
         U.$('#ak-go', b).onclick = function () {
           var n = U.$('#ak-n', b).value.trim(), e = U.$('#ak-e', b).value.trim().toLowerCase(), ids = U.$$('[data-sh]', b).filter(function (x) { return x.checked; }).map(function (x) { return x.getAttribute('data-sh'); });
           if (!n || !/^\S+@\S+\.\S+$/.test(e)) { U.$('#ak-err', b).textContent = 'Type their name and a correct email.'; return; } if (!ids.length) { U.$('#ak-err', b).textContent = 'Pick at least one shop.'; return; }
-          save({ email: e, name: n, shops: ids, names: namesFor(ids), paused: [], active: true, bizName: S.D.settings.shopName }, function () { A.closeSheet(); refreshList(root); });
+          save({ email: e, name: n, shops: ids, names: namesFor(ids), paused: [], active: false, pending: true, bizName: S.D.settings.shopName }, function () { A.closeSheet(); U.toast('Request sent. Wait for them to say yes.', 3500); refreshList(root); });
         };
       });
     };
@@ -259,7 +259,7 @@
       A.sheet('<h2>Replace ' + U.esc(g.name) + '</h2><p class="mute">The old email loses access at once. Their old entries stay in the books under the old name. The new person carries on from the same records.</p>' + field('ak-n', 'New person\'s name', 'text', '', 'maxlength="24"') + field('ak-e', 'New person\'s email', 'email', '', 'autocapitalize="off"') + '<div class="err" id="ak-err"></div><button class="btn block" id="ak-go" style="margin-top:10px">Replace</button>', function (bx) {
         U.$('#ak-go', bx).onclick = function () {
           var n = U.$('#ak-n', bx).value.trim(), e = U.$('#ak-e', bx).value.trim().toLowerCase(); if (!n || !/^\S+@\S+\.\S+$/.test(e)) { U.$('#ak-err', bx).textContent = 'Type the name and a correct email.'; return; }
-          var ng = { email: e, name: n, shops: g.shops, names: g.names, paused: g.paused || [], active: true, bizName: g.bizName };
+          var ng = { email: e, name: n, shops: g.shops, names: g.names, paused: g.paused || [], active: false, pending: true, bizName: g.bizName };
           C.Cloud.saveGrant(ng).then(function () { return e === g.email ? null : C.Cloud.deleteGrant(g.email); }).then(function () { A.closeSheet(); U.toast('Replaced', 2000); refreshList(root); }, function (er) { U.toast(C.Cloud.friendly(er), 4000); });
         };
       });
