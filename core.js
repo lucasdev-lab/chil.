@@ -350,7 +350,7 @@
     }).join('');
     U.$('#app').innerHTML =
       '<div class="top">' + ('' + '<button class="icon-btn" id="burger" aria-label="Menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>') + '<button class="biz-h" id="acc-sw" aria-label="My accounts"><span class="own">' + (grp ? (A.mode() === 'chama' ? 'Merry-go-round' : 'Savings group') : 'Business owner') + '</span>' + U.esc(s.shopName || 'My business') + '</button>' +
-      (staff ? '<button class="icon-btn" data-tab="who" aria-label="Switch user">' + A.IC.people + '</button>' : '<button class="icon-btn bell" data-tab="notes" aria-label="Notifications">' + A.IC.bellGold + (A.notesCount && A.notesCount() ? '<i class="dot-n">' + A.notesCount() + '</i>' : '') + '</button><button class="icon-btn" data-tab="search" aria-label="Search">' + A.IC.search + '</button><button class="icon-btn" data-tab="more" aria-label="Settings">' + A.IC.gear + '</button>') + '</div>' +
+      (staff ? '<button class="icon-btn bell" data-tab="notes" aria-label="Notifications">' + A.IC.bellGold + (A.notesCount && A.notesCount() ? '<i class="dot-n">' + A.notesCount() + '</i>' : '') + '</button>' : '<button class="icon-btn bell" data-tab="notes" aria-label="Notifications">' + A.IC.bellGold + (A.notesCount && A.notesCount() ? '<i class="dot-n">' + A.notesCount() + '</i>' : '') + '</button><button class="icon-btn" data-tab="search" aria-label="Search">' + A.IC.search + '</button><button class="icon-btn" data-tab="more" aria-label="Settings">' + A.IC.gear + '</button>') + '</div>' +
       '<div id="main"></div><nav class="nav">' + nav + '</nav>';
     var bg = U.$('#burger'); if (bg) bg.onclick = function () { A.drawer(); };
     var asw = U.$('#acc-sw'); if (asw) asw.onclick = function () { if (A.accountsSheet) A.accountsSheet(); };
@@ -402,7 +402,7 @@
   A.go = function (tab, silent) {
     if (tab === 'sum') A.st.sumSub = 'sum';
     if (tab === 'biz') { A.st.sumSub = 'biz'; tab = 'sum'; }   // Business now lives inside Summary
-    if (A.role && A.role() === 'staff' && ['home', 'stock', 'today', 'who', 'money', 'soc'].indexOf(tab) < 0) tab = 'home';
+    if (A.role && A.role() === 'staff' && ['home', 'stock', 'today', 'who', 'money', 'soc', 'notes'].indexOf(tab) < 0) tab = 'home';
     if (tab === 'who') { A.whoScreen(); return; }
     if (tab === 'home' && A.mode && A.mode() !== 'business') tab = 'money';
     var prev = A.st.tab;

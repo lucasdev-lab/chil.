@@ -3,7 +3,7 @@
 (function () {
   var C = window.Chil, U = C.U, S = C.Store, A = C.A, Cloud = C.Cloud;
   var WEEK = 7 * 86400000;
-  var st = { tab: 'feed', posts: null, jobs: null, busy: false, err: '' };
+  var st = { tab: 'feed', posts: null, jobs: null, busy: false, err: '', cm: {} };
   var Soc = A.Soc = {};
   function jget(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
   function jset(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } }
@@ -85,12 +85,44 @@
     jset('chil.soc.seen', keep);
     if (w.length) Cloud.db.commit(w.slice(0, 20)).catch(function () { /* views are not important */ });
   }
+  function cmHtml(p) {
+    var c = st.cm[p.id], u = me() || {};
+    var l = !c.list ? '<div class="dots"><i></i><i></i><i></i></div>' : c.list.length ? c.list.map(function (x) { return '<div class="cm-i"><b>' + U.esc(x.name) + '</b><small style="white-space:normal">' + U.esc(x.text) + '</small>' + (x.uid === u.uid || p.uid === u.uid ? '<button class="lnk" data-dc="' + p.id + '|' + x.id + '">Delete</button>' : '') + (x.uid !== u.uid ? '<button class="lnk" data-rc="' + p.id + '|' + x.id + '" data-t="' + U.esc(x.text.slice(0, 120)) + '" data-a="' + x.uid + '" data-n="' + U.esc(x.name) + '">Report</button>' : '') + '</div>'; }).join('') : '<p class="hint">No comments yet. Be the first.</p>';
+    return '<div class="sc-cm">' + l + '<div class="row" style="margin-top:6px"><input class="in grow" data-ci="' + p.id + '" maxlength="200" placeholder="Write a comment" value="' + U.esc(c.draft || '') + '"><button class="btn small" data-cs="' + p.id + '">Send</button></div><div class="err" data-ce="' + p.id + '">' + U.esc(c.err || '') + '</div></div>';
+  }
+  function redrawPost(pid) {
+    var p = (st.posts || []).filter(function (x) { return x.id === pid; })[0], el = document.querySelector('.sc-post[data-p="' + pid + '"]');
+    if (!p || !el) return A.refresh();
+    var keep = el.querySelector('[data-ci]'), had = keep && document.activeElement === keep;
+    el.outerHTML = postHtml(p);
+    A.V.soc.mount(document.getElementById('main'));
+    if (had) { var ni = document.querySelector('[data-ci="' + pid + '"]'); if (ni) { ni.focus(); try { ni.setSelectionRange(ni.value.length, ni.value.length); } catch (e) { /* ignore */ } } }
+  }
+  function loadComments(pid) {
+    return Cloud.db.query('posts/' + pid, 'comments', [], ['at', false], 60).then(function (cs) { if (st.cm[pid]) st.cm[pid].list = cs; }, function () { if (st.cm[pid]) { st.cm[pid].list = []; st.cm[pid].err = 'Could not load comments.'; } }).then(function () { redrawPost(pid); });
+  }
+  function toggleComments(pid) {
+    if (st.cm[pid]) { delete st.cm[pid]; redrawPost(pid); return; }
+    if (!need()) return;
+    st.cm[pid] = { list: null, draft: '' }; redrawPost(pid); loadComments(pid);
+  }
+  function sendComment(pid) {
+    var c = st.cm[pid], post = (st.posts || []).filter(function (x) { return x.id === pid; })[0]; if (!c || !post) return;
+    var t = (c.draft || '').trim(); if (!t) return;
+    guard(function () {
+      ensureProfile().then(function (p) { return Cloud.db.create('posts/' + pid + '/comments', '', { uid: me().uid, name: p.name, text: t, at: Date.now() }); }).then(function () {
+        c.draft = ''; c.err = '';
+        if (post.uid !== me().uid) { post.comments = (post.comments || 0) + 1; Cloud.db.commit([{ path: 'posts/' + pid, inc: { comments: 1 } }]).catch(function () { /* ignore */ }); }
+        return loadComments(pid);
+      }, function (e) { c.err = errText(e); redrawPost(pid); });
+    });
+  }
   function postHtml(p) {
     var u = me() || {}, mine = p.uid === u.uid, myR = (jget('chil.soc.react', {}))[p.id];
     return '<div class="card sc-post" data-p="' + p.id + '"><div class="sc-h"><b>' + U.esc(p.name) + '</b> <span class="pill">' + roleName(p.role) + '</span><small>' + left(p) + '</small></div>' +
       (p.text ? '<p class="sc-t">' + U.esc(p.text) + '</p>' : '') + (p.photo ? '<img class="sc-img" alt="" src="' + p.photo + '">' : '') +
       '<div class="sc-a"><button class="sc-b" data-like="' + p.id + '">' + (myR || '❤️') + ' <span>' + (p.likes || 0) + '</span></button><button class="sc-b" data-em="' + p.id + '" aria-label="More emojis">😊</button><button class="sc-b" data-cm="' + p.id + '">💬 <span>' + (p.comments || 0) + '</span></button><button class="sc-b" data-sh="' + p.id + '">↗ <span>' + (p.shares || 0) + '</span></button><span class="sc-v">👁 ' + (p.views || 0) + '</span></div>' +
-      '<div class="sc-f">' + (mine ? '<button class="lnk" data-del="' + p.id + '">Delete</button>' : '<button class="lnk" data-rp="' + p.id + '">Report</button>') + '</div></div>';
+      (st.cm[p.id] ? cmHtml(p) : '') + '<div class="sc-f">' + (mine ? '<button class="lnk" data-del="' + p.id + '">Delete</button>' : '<button class="lnk" data-rp="' + p.id + '">Report</button>') + '</div></div>';
   }
   function feedHtml() {
     if (st.err === 'login') return '<div class="empty"><b>Log in to see Socials</b>Use the cloud login in Settings.</div>';
@@ -148,12 +180,12 @@
       var u = me(), rs = jget('chil.soc.react', {}), had = rs[pid], p = (st.posts || []).filter(function (x) { return x.id === pid; })[0];
       if (!emoji) emoji = '❤️';
       if (had === emoji) { // tap again to take it back
-        delete rs[pid]; jset('chil.soc.react', rs); if (p) p.likes = Math.max(0, (p.likes || 0) - 1); A.refresh();
+        delete rs[pid]; jset('chil.soc.react', rs); if (p) p.likes = Math.max(0, (p.likes || 0) - 1); redrawPost(pid);
         Cloud.db.del('posts/' + pid + '/reacts/' + u.uid).then(function () { return Cloud.db.commit([{ path: 'posts/' + pid, inc: { likes: -1 } }]); }).catch(function () { /* ignore */ });
         return;
       }
       rs[pid] = emoji; jset('chil.soc.react', rs);
-      if (p && !had) p.likes = (p.likes || 0) + 1; A.refresh();
+      if (p && !had) p.likes = (p.likes || 0) + 1; redrawPost(pid);
       Cloud.db.set('posts/' + pid + '/reacts/' + u.uid, { e: emoji, at: Date.now() }).then(function () { if (!had) return Cloud.db.commit([{ path: 'posts/' + pid, inc: { likes: 1 } }]); }).catch(function (e) { U.toast(errText(e), 3500); });
     });
   }
@@ -366,7 +398,11 @@
       U.$$('[data-st]', root).forEach(function (b) { b.onclick = function () { st.tab = b.getAttribute('data-st'); if (st.tab === 'jobs') { JB.prof = JB.prof || null; loadJobs(); } else loadFeed(); A.refresh(); }; });
       U.$$('[data-like]', root).forEach(function (b) { b.onclick = function () { react(b.getAttribute('data-like')); }; });
       U.$$('[data-em]', root).forEach(function (b) { b.onclick = function () { emojiSheet(b.getAttribute('data-em')); }; });
-      U.$$('[data-cm]', root).forEach(function (b) { b.onclick = function () { commentsSheet(b.getAttribute('data-cm')); }; });
+      U.$$('[data-cm]', root).forEach(function (b) { b.onclick = function () { toggleComments(b.getAttribute('data-cm')); }; });
+      U.$$('[data-ci]', root).forEach(function (i) { i.oninput = function () { var c = st.cm[i.getAttribute('data-ci')]; if (c) c.draft = i.value; }; i.onkeydown = function (e) { if (e.key === 'Enter') sendComment(i.getAttribute('data-ci')); }; });
+      U.$$('[data-cs]', root).forEach(function (b) { b.onclick = function () { sendComment(b.getAttribute('data-cs')); }; });
+      U.$$('[data-dc]', root).forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-dc').split('|'), post = (st.posts || []).filter(function (x) { return x.id === k[0]; })[0]; Cloud.db.del('posts/' + k[0] + '/comments/' + k[1]).then(function () { if (post && post.uid !== (me() || {}).uid) { post.comments = Math.max(0, (post.comments || 0) - 1); Cloud.db.commit([{ path: 'posts/' + k[0], inc: { comments: -1 } }]).catch(function () { /* ignore */ }); } return loadComments(k[0]); }); }; });
+      U.$$('[data-rc]', root).forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-rc').split('|'); reportSheet({ kind: 'comment', pid: k[0], cid: k[1], author: b.getAttribute('data-a'), authorName: b.getAttribute('data-n'), text: b.getAttribute('data-t') }); }; });
       U.$$('[data-sh]', root).forEach(function (b) { b.onclick = function () { share(b.getAttribute('data-sh')); }; });
       U.$$('[data-rp]', root).forEach(function (b) { b.onclick = function () { var p = (st.posts || []).filter(function (x) { return x.id === b.getAttribute('data-rp'); })[0]; if (p) reportSheet({ kind: 'post', pid: p.id, author: p.uid, authorName: p.name, text: p.text || '(photo)' }); }; });
       U.$$('[data-del]', root).forEach(function (b) { b.onclick = function () { A.confirm('Delete your post?', 'It disappears for everyone. You cannot post again today.', 'Delete', function () { Cloud.db.del('posts/' + b.getAttribute('data-del')).then(function () { loadFeed(); }); }, true); }; });
@@ -385,24 +421,50 @@
 
   /* ---------- notifications: hiring requests, answers, warnings, monthly rating reminders ---------- */
   var KN = 'chil.soc.notes', KR = 'chil.soc.read';
-  function notes() { return jget(KN, []); }
+  // alerts of every account used on this phone (owner/individual login and shopkeeper login), so every space's bell shows them
+  function notes() {
+    var o = [], i, k;
+    try { for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (k && k.indexOf(KN + '.') === 0) o = o.concat(jget(k, [])); } } catch (e) { /* ignore */ }
+    return o;
+  }
   function isRead(id) { return jget(KR, []).indexOf(id) >= 0; }
   function markRead(id) { var r = jget(KR, []); if (r.indexOf(id) < 0) { r.push(id); jset(KR, r.slice(-300)); } }
-  Soc.poll = function () {
-    if (!ok()) return Promise.resolve();
-    var u = me(), out = [], mk = monthKeyNow();
-    var jobs = [];
-    // requests addressed to my email, and answers to my requests
-    jobs.push(Cloud.myGrants().then(function (gs) { gs.forEach(function (g) { if (g.pending) out.push({ id: 'h:' + g.id + ':' + g.at, kind: 'hire', g: g, title: (g.bizName || g.name || 'A boss') + ' wants you to work for them', body: 'Shops: ' + (g.shops || []).map(function (s) { return (g.names || {})[s] || s; }).join(', ') + '. If you say yes, you become their shopkeeper.', act: true }); }); }, function () { /* not verified or no cloud */ }));
-    jobs.push(Cloud.ownerGrants().then(function (gs) { gs.forEach(function (g) { if (g.ans === 'yes' && !g.pending) out.push({ id: 'y:' + g.id + ':' + g.at, kind: 'ans', title: g.name + ' said yes', body: g.email + ' can now run the shops you gave.' }); if (g.ans === 'no' && !g.pending) out.push({ id: 'n:' + g.id + ':' + g.at, kind: 'ans', title: g.name + ' said no', body: 'You can remove the request under Team and shops.' }); }); }, function () { /* ignore */ }));
-    jobs.push(Cloud.db.query(null, 'warnings', [['to', 'EQUAL', u.uid]], null, 15).then(function (ws) { ws.forEach(function (w) { out.push({ id: 'w:' + w.id, kind: 'warn', title: '⚠️ Warning from Chil', body: w.msg, at: w.at }); }); }, function () { /* ignore */ }));
-    // monthly rating reminders
-    jobs.push(Promise.all([Cloud.db.query(null, 'ties', [['owner', 'EQUAL', u.uid]], null, 30), Cloud.db.query(null, 'ties', [['worker', 'EQUAL', u.uid]], null, 30), Cloud.db.query(null, 'ratings', [['from', 'EQUAL', u.uid]], null, 60)]).then(function (x) {
-      var done = {}; x[2].forEach(function (r) { if (r.month === mk) done[r.to] = 1; });
-      x[0].forEach(function (t) { if (!done[t.worker]) out.push({ id: 'r:' + t.worker + ':' + mk, kind: 'rate', title: 'Rate ' + t.workerName + ' for this month', body: 'Boss ratings are asked every month.', uid: t.worker, nm: t.workerName }); });
-      x[1].forEach(function (t) { if (!done[t.owner]) out.push({ id: 'r:' + t.owner + ':' + mk, kind: 'rate', title: 'Rate ' + t.ownerName + ' for this month', body: 'Worker ratings are asked every month.', uid: t.owner, nm: t.ownerName }); });
+  var pollN = 0, polling = false;
+  Soc.poll = function (full) {
+    if (!ok() || polling) return Promise.resolve();
+    polling = true; pollN++;
+    var u = me(), out = [], mk = monthKeyNow(), slow = full || pollN % 10 === 1, jobs = [], prev = jget(KN + '.' + u.uid, []);
+    function add(x) { x.uid = u.uid; x.email = u.email; out.push(x); }
+    jobs.push(Cloud.myGrants().then(function (gs) { gs.forEach(function (g) { if (g.pending) add({ id: 'h:' + g.id + ':' + g.at, kind: 'hire', g: g, title: (g.bizName || g.name || 'A boss') + ' wants you to work for them', body: 'Shops: ' + (g.shops || []).map(function (s) { return (g.names || {})[s] || s; }).join(', ') + '. If you say yes, you become their shopkeeper.', act: true }); }); }, function () { /* not verified or no cloud */ }));
+    jobs.push(Cloud.ownerGrants().then(function (gs) { gs.forEach(function (g) { if (g.ans === 'yes' && !g.pending) add({ id: 'y:' + g.id + ':' + g.at, kind: 'ans', title: g.name + ' said yes', body: g.email + ' can now run the shops you gave.' }); if (g.ans === 'no' && !g.pending) add({ id: 'n:' + g.id + ':' + g.at, kind: 'ans', title: g.name + ' said no', body: 'You can remove the request under Team and shops.' }); }); }, function () { /* ignore */ }));
+    jobs.push(Cloud.db.query(null, 'warnings', [['to', 'EQUAL', u.uid]], null, 15).then(function (ws) { ws.forEach(function (w) { add({ id: 'w:' + w.id, kind: 'warn', title: '⚠️ Warning from Chil', body: w.msg, at: w.at }); }); }, function () { /* ignore */ }));
+    // someone applied for my job
+    jobs.push(Cloud.db.query(null, 'jobs', [['uid', 'EQUAL', u.uid]], null, 10).then(function (js) {
+      return Promise.all(js.filter(function (j) { return j.exp > Date.now(); }).map(function (j) {
+        return Cloud.db.query('jobs/' + j.id, 'apps', [], ['at', true], 15).then(function (as) { as.forEach(function (a) { add({ id: 'a:' + j.id + ':' + a.uid, kind: 'app', title: a.name + ' applied for ' + j.title, body: (a.level ? a.level + '. ' : '') + (a.msg || ''), tabto: 'jobs', at: a.at }); }); });
+      }));
     }, function () { /* ignore */ }));
-    return Promise.all(jobs).then(function () { jset(KN, out); if (A.updateBell) A.updateBell(); if (A.st.tab === 'notes') A.refresh(); });
+    // someone commented on, or reacted to, my post
+    jobs.push(Cloud.db.query(null, 'posts', [['uid', 'EQUAL', u.uid]], null, 8).then(function (ps) {
+      ps.filter(function (p) { return p.exp > Date.now(); }).forEach(function (p) {
+        var tx = (p.text || 'your photo').slice(0, 40);
+        if (p.comments > 0) add({ id: 'c:' + p.id + ':' + p.comments, kind: 'eng', title: p.comments + (p.comments === 1 ? ' comment' : ' comments') + ' on your post', body: '"' + tx + '"', tabto: 'feed' });
+        if (p.likes > 0) add({ id: 'l:' + p.id + ':' + p.likes, kind: 'eng', title: p.likes + (p.likes === 1 ? ' reaction' : ' reactions') + ' on your post', body: '"' + tx + '"', tabto: 'feed' });
+      });
+    }, function () { /* ignore */ }));
+    // monthly rating reminders are checked less often
+    if (slow) {
+      jobs.push(Promise.all([Cloud.db.query(null, 'ties', [['owner', 'EQUAL', u.uid]], null, 30), Cloud.db.query(null, 'ties', [['worker', 'EQUAL', u.uid]], null, 30), Cloud.db.query(null, 'ratings', [['from', 'EQUAL', u.uid]], null, 60)]).then(function (x) {
+        var done = {}; x[2].forEach(function (r) { if (r.month === mk) done[r.to] = 1; });
+        x[0].forEach(function (t) { if (!done[t.worker]) add({ id: 'r:' + t.worker + ':' + mk, kind: 'rate', title: 'Rate ' + t.workerName + ' for this month', body: 'Boss ratings are asked every month.', rid: t.worker, nm: t.workerName }); });
+        x[1].forEach(function (t) { if (!done[t.owner]) add({ id: 'r:' + t.owner + ':' + mk, kind: 'rate', title: 'Rate ' + t.ownerName + ' for this month', body: 'Worker ratings are asked every month.', rid: t.owner, nm: t.ownerName }); });
+      }, function () { prev.forEach(function (x) { if (x.kind === 'rate') out.push(x); }); }));
+    } else prev.forEach(function (x) { if (x.kind === 'rate') out.push(x); });
+    return Promise.all(jobs).then(function () {
+      polling = false; var before = A.notesCount ? A.notesCount() : 0;
+      jset(KN + '.' + u.uid, out); if (A.updateBell) A.updateBell();
+      if (A.st.tab === 'notes' && (A.notesCount() !== before)) A.refresh();
+    }, function () { polling = false; });
   };
   var oc = A.notesCount;
   A.notesCount = function () { return oc() + notes().filter(function (x) { return x.act || !isRead(x.id); }).length; };
@@ -414,14 +476,14 @@
       var blk = ns.map(function (x) {
         var cls = x.kind === 'warn' ? ' style="border-left:4px solid #d32f2f"' : '';
         return '<div class="note' + (isRead(x.id) && !x.act ? '' : ' new') + '"' + cls + '><span class="nb">' + (x.kind === 'warn' ? '⚠️' : A.IC.bellGold || A.IC.bell) + '</span><div class="grow"><b>' + U.esc(x.title) + '</b><p>' + U.esc(x.body || '') + '</p>' +
-          (x.kind === 'hire' ? '<div class="row" style="gap:6px"><button class="btn small grow" data-yes="' + U.esc(x.id) + '">Yes, I accept</button><button class="btn small ghost grow" data-no="' + U.esc(x.id) + '">No</button></div>' : '') +
-          (x.kind === 'rate' ? '<button class="btn small" data-nrate="' + U.esc(x.id) + '">Rate now</button>' : '') + '</div></div>';
+          (x.kind === 'hire' ? (x.uid === (me() || {}).uid ? '<div class="row" style="gap:6px"><button class="btn small grow" data-yes="' + U.esc(x.id) + '">Yes, I accept</button><button class="btn small ghost grow" data-no="' + U.esc(x.id) + '">No</button></div>' : '<small class="mute">Open your Shopkeeper space (menu, Switch space) to answer.</small>') : '') +
+          (x.kind === 'rate' ? (x.uid === (me() || {}).uid ? '<button class="btn small" data-nrate="' + U.esc(x.id) + '">Rate now</button>' : '') : '') + (x.tabto ? '<button class="btn small ghost" data-open="' + U.esc(x.id) + '">Open</button>' : '') + '</div></div>';
       }).join('');
       var i = h.indexOf('</h1>') + 5;
       return h.slice(0, i) + blk + h.slice(i).replace('<div class="empty"><b>You are all caught up</b>Nothing needs you right now. Messages from Chil will show here.</div>', '');
     },
     mount: function (root) {
-      onm(root);
+      onm(root); if (ok()) setTimeout(function () { Soc.poll(true); }, 50);
       var ns = notes();
       ns.forEach(function (x) { if (!x.act && x.kind !== 'rate') markRead(x.id); });
       function by(id) { return ns.filter(function (x) { return x.id === id; })[0]; }
@@ -431,7 +493,8 @@
           answerHire(x.g, yes).then(function () { U.toast(yes ? 'Done. Open Switch space and choose Shopkeeper.' : 'Declined', 4000); Soc.poll(); }, function (e) { U.toast(/PERMISSION/.test(String(e.code || e.message)) ? 'Verify your email first (we sent you a link), then try again.' : errText(e), 4500); if (/PERMISSION/.test(String(e.code || e.message)) && Cloud.sendVerify) Cloud.sendVerify().catch(function () { /* ignore */ }); });
         };
       });
-      U.$$('[data-nrate]', root).forEach(function (b) { b.onclick = function () { var x = by(b.getAttribute('data-nrate')); if (x) rateSheet(x.uid, x.nm); }; });
+      U.$$('[data-nrate]', root).forEach(function (b) { b.onclick = function () { var x = by(b.getAttribute('data-nrate')); if (x) rateSheet(x.rid, x.nm); }; });
+      U.$$('[data-open]', root).forEach(function (b) { b.onclick = function () { var x = by(b.getAttribute('data-open')); if (!x) return; markRead(x.id); st.tab = x.tabto === 'jobs' ? 'jobs' : 'feed'; st.loaded = false; A.go('soc'); }; });
       if (A.updateBell) setTimeout(A.updateBell, 800);
     }
   };
@@ -516,6 +579,7 @@
   }
 
   /* boot: look for hiring requests, warnings and rating reminders now and every few minutes */
-  setTimeout(function () { Soc.poll(); }, 5000);
-  setInterval(function () { Soc.poll(); }, 180000);
+  setTimeout(function () { Soc.poll(true); }, 4000);
+  setInterval(function () { if (!document.hidden) Soc.poll(); }, 45000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) Soc.poll(); });
 })();

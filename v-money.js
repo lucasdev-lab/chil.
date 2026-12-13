@@ -54,6 +54,9 @@
     draw();
   };
 
+  function selBarInner(nsel, nrest) {
+    return '<b>' + nsel + ' ticked</b><button class="ghost2" data-selall="1"' + (nrest ? '' : ' disabled') + '>Select all</button><button class="ghost2" data-tagrest="1"' + (nrest ? '' : ' disabled') + '>Tag the rest (' + nrest + ')</button><button class="go" data-tagsel="1"' + (nsel ? '' : ' disabled') + '>Tag</button>';
+  }
   function catCell(r) {
     if (r.dir === 'own') return '<span class="pill">Own money</span>';
     var b = r.bucket ? '<span class="pill ' + (r.bucket === 'business' ? 'biz' : 'per') + '">' + U.cap(r.bucket) + '</span> ' : '';
@@ -177,29 +180,31 @@
       list.forEach(function (r) { (days[r.date] = days[r.date] || []).push(r); });
       var keys = Object.keys(days).sort().reverse();
       var nsel = Object.keys(st.mSel).filter(function (c) { return list.some(function (r) { return r.code === c; }); }).length, nrest = list.filter(function (r) { return r.dir !== 'own' && A.needsTag(r); }).length;
-      h += '<div class="row" style="margin-bottom:8px"><button class="btn ghost small grow" data-tagrest="1"' + (nrest ? '' : ' disabled') + '>Tag the rest (' + nrest + ')</button>' + (nsel ? '<button class="btn ghost small" data-clr="1">Clear ticks</button>' : '') + '</div>';
-      if (nsel) h += '<div class="selbar"><b>' + nsel + ' ticked</b><button class="go" data-tagsel="1">Tag</button></div>';
-      h += '<div class="tw"><table class="t"><thead><tr><th></th><th>Date</th><th class="name">Name</th><th class="r">In</th><th class="r">Out</th><th>Category</th><th>Account</th><th>Code</th></tr></thead><tbody>';
+      var lim = st.mLimit || 50, shown = 0, more = 0;
+      h += '<div class="rows">';
       keys.forEach(function (d) {
+        var dr = days[d].slice().sort(function (a, b) { return a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0; });
+        if (shown >= lim) { more += dr.length; return; }
         var dt = A.summarize(days[d]);
-        h += '<tr class="day"><td colspan="3" class="name">' + U.esc(U.fmtDayLong(d)) + '</td><td colspan="5">In ' + U.money(dt.inn) + ' &nbsp;·&nbsp; Out ' + U.money(dt.spent + dt.saved) + (A.ledgerFor(d).close != null ? ' &nbsp;·&nbsp; Cash closing ' + sgn(A.ledgerFor(d).close) : '') + '</td></tr>';
-        days[d].slice().sort(function (a, b) { return a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0; }).forEach(function (r) {
-          var amt = r.dir === 'in' ? '<td class="cin num">' + U.money2(r.amount) + '</td><td class="cout"></td>'
-            : r.dir === 'out' ? '<td class="cin"></td><td class="cout num">' + U.money2(r.amount + (r.fee || 0)) + '</td>'
-            : '<td class="cin"></td><td class="cout num mute" style="font-weight:600">' + (r.fee ? U.money2(r.fee) : '') + '</td>';
-          h += '<tr class="tx" data-code="' + r.code + '"><td><span class="cb' + (st.mSel[r.code] ? ' on' : '') + '" data-cb="' + r.code + '">' + (st.mSel[r.code] ? '✓' : '') + '</span></td><td>' + U.fmtDay(r.date) + '<br><small class="mute">' + U.time12(r.time) + '</small></td>' +
-            '<td class="name">' + U.esc(r.name) + (r.check ? ' <span class="pill warn">check</span>' : '') + '</td>' + amt +
-            '<td>' + catCell(r) + '</td><td>' + U.esc(r.account) + (!r.bank && S.D.tx.some(function (x) { return x.sim >= 2; }) ? ' <small class="mute">' + U.esc(simName(r.sim)) + '</small>' : '') + '</td>' +
-            '<td class="code">' + r.code + '</td></tr>';
+        h += '<div class="mday"><b>' + U.esc(U.fmtDayLong(d)) + '</b><span>In ' + U.money(dt.inn) + ' · Out ' + U.money(dt.spent + dt.saved) + (A.ledgerFor(d).close != null ? ' · Cash closing ' + sgn(A.ledgerFor(d).close) : '') + '</span></div>';
+        dr.forEach(function (r) {
+          if (shown >= lim) { more++; return; }
+          shown++;
+          var amt = r.dir === 'in' ? '<b class="num pos">+' + U.money2(r.amount) + '</b>' : r.dir === 'out' ? '<b class="num neg">−' + U.money2(r.amount + (r.fee || 0)) + '</b>' : '<b class="num mute">' + (r.fee ? U.money2(r.fee) : '') + '</b>';
+          h += '<div class="mr tx" data-code="' + r.code + '"><span class="cb' + (st.mSel[r.code] ? ' on' : '') + '" data-cb="' + r.code + '">' + (st.mSel[r.code] ? '✓' : '') + '</span>' +
+            '<div class="mm"><b class="nm">' + U.esc(r.name) + (r.check ? ' <span class="pill warn">check</span>' : '') + '</b><small>' + U.time12(r.time) + ' · ' + U.esc(r.account) + (!r.bank && S.D.tx.some(function (x) { return x.sim >= 2; }) ? ' ' + U.esc(simName(r.sim)) : '') + '</small></div>' +
+            '<div class="ma">' + amt + '<span class="tgc">' + catCell(r) + '</span></div></div>';
         });
       });
-      h += '</tbody></table></div>';
+      h += '</div>';
+      if (more > 0) h += '<button class="btn ghost block" data-more="1" style="margin:8px 0">Show 50 more (' + more + ' left)</button>';
+      h += '<div class="selbar sticky" id="m-sel"' + (nsel || nrest ? '' : ' style="display:none"') + '>' + selBarInner(nsel, nrest) + '</div>';
       h += '<p class="hint center">Tick rows then press Tag, or tap a row to tag one. Fees are included in Out.</p>';
       return h;
     },
     mount: function (root) {
       A.select.set({
-        row: 'tr.tx[data-code]', id: function (el) { return el.getAttribute('data-code'); },
+        row: '.mr.tx[data-code]', id: function (el) { return el.getAttribute('data-code'); },
         header: 'Date\tTime\tName\tType\tAmount\tCategory\tAccount\tCode',
         text: function (el) {
           var r = S.D.tx.filter(function (x) { return x.code === el.getAttribute('data-code'); })[0]; if (!r) return '';
@@ -209,15 +214,32 @@
       var m = U.$('#m-month', root);
       if (m) m.onchange = function () { st.month = m.value; st.mPer = m.value === 'all' ? 'all' : 'month'; A.refresh(); };
       U.$$('[data-mp]', root).forEach(function (b) { b.onclick = function () { var p = b.getAttribute('data-mp'); st.mPer = p; st.month = p === 'month' ? U.monthKey(U.todayISO()) : 'all'; A.refresh(); }; });
-      U.$$('[data-cb]', root).forEach(function (c) { c.onclick = function (e) { e.stopPropagation(); var k = c.getAttribute('data-cb'); if (st.mSel[k]) delete st.mSel[k]; else st.mSel[k] = 1; A.refresh(); }; });
-      var cl = U.$('[data-clr]', root); if (cl) cl.onclick = function () { st.mSel = {}; A.refresh(); };
-      var ts = U.$('[data-tagsel]', root); if (ts) ts.onclick = function () {
-        var rs = S.D.tx.filter(function (r) { return st.mSel[r.code] && r.dir !== 'own'; });
-        if (!rs.length) return;
-        if (rs.some(function (r) { return r.dir !== rs[0].dir; })) { U.toast('Tick received or sent, not both', 2500); return; }
-        st.mSel = {}; A.confirmSheet(rs);
-      };
-      var tr0 = U.$('[data-tagrest]', root); if (tr0) tr0.onclick = function () {
+      function barRefresh() {
+        var l = visible(), n = Object.keys(st.mSel).filter(function (c) { return l.some(function (r) { return r.code === c; }); }).length, nr = l.filter(function (r) { return r.dir !== 'own' && A.needsTag(r); }).length, bar = U.$('#m-sel', root);
+        if (!bar) return; bar.style.display = n || nr ? '' : 'none'; bar.innerHTML = selBarInner(n, nr); wireBar();
+      }
+      U.$$('[data-cb]', root).forEach(function (c) { c.onclick = function (e) {
+        e.stopPropagation(); var k = c.getAttribute('data-cb'), on = !st.mSel[k];
+        if (on) st.mSel[k] = 1; else delete st.mSel[k];
+        c.classList.toggle('on', on); c.textContent = on ? '✓' : ''; barRefresh();
+      }; });
+      function wireBar() {
+        var cl = U.$('[data-clr]', root); if (cl) cl.onclick = function () { st.mSel = {}; A.refresh(); };
+        var sa = U.$('[data-selall]', root); if (sa) sa.onclick = function () {
+          var d = null; visible().forEach(function (r) { if (r.dir !== 'own' && A.needsTag(r) && (!d || r.dir === d)) { d = d || r.dir; st.mSel[r.code] = 1; } });
+          U.$$('[data-cb]', root).forEach(function (c) { var on = !!st.mSel[c.getAttribute('data-cb')]; c.classList.toggle('on', on); c.textContent = on ? '✓' : ''; });
+          if (d) U.toast('Ticked all ' + (d === 'in' ? 'received' : 'sent') + ' ones. Received and sent are tagged separately.', 3200); barRefresh();
+        };
+        var ts = U.$('[data-tagsel]', root); if (ts) ts.onclick = function () {
+          var rs = S.D.tx.filter(function (r) { return st.mSel[r.code] && r.dir !== 'own'; });
+          if (!rs.length) return;
+          if (rs.some(function (r) { return r.dir !== rs[0].dir; })) { U.toast('Tick received or sent, not both', 2500); return; }
+          st.mSel = {}; A.confirmSheet(rs);
+        };
+        var tr0 = U.$('[data-tagrest]', root); if (tr0) tr0.onclick = tagRest;
+      }
+      var mo = U.$('[data-more]', root); if (mo) mo.onclick = function () { st.mLimit = (st.mLimit || 50) + 50; A.refresh(); };
+      function tagRest() {
         var l = visible().filter(function (r) { return r.dir !== 'own' && A.needsTag(r); });
         var ins = l.filter(function (r) { return r.dir === 'in'; }), outs = l.filter(function (r) { return r.dir === 'out'; });
         A.sheet('<h2>Tag the rest</h2><p class="mute">Give one tag to every payment here that has none.</p>' +
@@ -225,7 +247,8 @@
           '<button class="menu-it" data-r="out"' + (outs.length ? '' : ' disabled') + '><span class="grow"><b>Money sent</b><small>' + outs.length + ' payments · KSh ' + U.money2(outs.reduce(function (t, x) { return t + x.amount; }, 0)) + '</small></span><span class="chev">›</span></button>', function (b) {
           U.$$('[data-r]', b).forEach(function (x) { x.onclick = function () { var d = x.getAttribute('data-r'); A.closeSheet(); setTimeout(function () { A.confirmSheet(d === 'in' ? ins : outs); }, 50); }; });
         });
-      };
+      }
+      wireBar();
       U.$$('[data-acc]', root).forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-acc'); st.sim = 0; st.acct = ''; if (k.indexOf('sim:') === 0) st.sim = +k.slice(4); else if (k.indexOf('bank:') === 0) st.acct = k.slice(5); A.refresh(); }; });
       var rc = U.$('#acc-recv', root); if (rc) rc.onclick = function () { A.bankEntrySheet(st.acct); };
       var rn = U.$('#acc-ren', root); if (rn) rn.onclick = function () {
@@ -256,7 +279,7 @@
         };
       });
       bindCash(root);
-      U.$$('tr.tx', root).forEach(function (tr) { tr.onclick = function () { A.tagSheet(tr.getAttribute('data-code')); }; });
+      U.$$('.mr.tx', root).forEach(function (tr) { tr.onclick = function () { A.tagSheet(tr.getAttribute('data-code')); }; });
     }
   };
   A.V.money = M;

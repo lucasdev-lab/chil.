@@ -212,6 +212,7 @@
       function (b) {
         var cur = null;
         function done(conf, tag, shop) {
+          always = !!(U.$('#al', b) && U.$('#al', b).checked) || always;
           var shops = S.profiles().list.filter(function (p) { return p.type === 'business'; });
           if (shop === undefined && conf !== 'notbiz' && conf !== 'own' && shops.length > 1) {
             b.innerHTML = '<h2>Which shop?</h2>' + shops.map(function (s2) { return '<button class="menu-it" data-sh="' + s2.id + '"><span class="grow"><b>' + U.esc(s2.name) + '</b></span><span class="chev">›</span></button>'; }).join('');
@@ -227,12 +228,16 @@
             S.commit('tx'); A.closeSheet(); A.shell(); A.refresh(); U.toast('Saved to ' + (shops.filter(function (q) { return q.id === shop; })[0] || {}).name); return;
           }
           list.forEach(function (x) { O.confirm(x, conf, tag); });
-          if (!many && conf !== 'own') { S.D.rules['conf|' + r.dir + '|' + U.key(r.name)] = { conf: conf, tag: tag || null, auto: always }; S.commit('rules'); }
-          A.closeSheet(); A.shell(); A.refresh(); U.toast(many ? list.length + ' payments classified' : 'Saved');
+          var extra = 0;
+          if (!many && conf !== 'own') {
+            S.D.rules['conf|' + r.dir + '|' + U.key(r.name)] = { conf: conf, tag: tag || null, auto: always }; S.commit('rules');
+            if (always) S.D.tx.slice().forEach(function (x) { if (x !== r && x.dir === r.dir && U.key(x.name) === U.key(r.name) && O.needsConfirm(x)) { O.confirm(x, conf, tag); extra++; } });
+          }
+          A.closeSheet(); A.shell(); A.refresh(); U.toast(many ? list.length + ' payments classified' : extra ? 'Saved. ' + extra + ' more from ' + r.name + ' done too.' : always ? 'Saved. Every new one from ' + r.name + ' will be done for you.' : 'Saved', 3500);
         }
         U.$$('[data-o]', b).forEach(function (x) {
           x.onclick = function () {
-            always = !!(U.$('#al', b) && U.$('#al', b).checked); cur = x.getAttribute('data-o');
+            cur = x.getAttribute('data-o');
             if (cur === 'expense' || cur === 'home') {
               var cats = cur === 'expense' ? O.EXP_CATS : PERS_CATS, pre = rule && rule.conf === cur ? rule.tag : null;
               U.$('#cats-c', b).innerHTML = cats.map(function (c) { return '<button class="chip' + (c === pre ? ' on' : '') + '" data-c="' + c + '">' + c + '</button>'; }).join('');
@@ -246,32 +251,48 @@
       });
   }
   A.confirmSheet = confirmSheet;
+  function cfBar(n, tot) { return '<b>' + n + ' ticked</b><button class="ghost2" data-selall="1">Select all</button><button class="go" data-do="1"' + (n ? '' : ' disabled') + '>Classify</button>'; }
   A.V.confirm = {
     html: function () {
-      var l = O.pending().sort(function (a, b) { return (b.ts || '') < (a.ts || '') ? -1 : 1; }), sel = st.sel;
+      var l = O.pending().sort(function (a, b) { return (b.ts || '') < (a.ts || '') ? -1 : 1; });
+      st.sel = st.sel || {};
       var h = '<h1 class="page-title">To confirm</h1>';
       if (!l.length) return h + '<div class="empty"><b>All confirmed</b>Nothing is waiting. New M-Pesa and bank messages show here first.</div>';
-      h += '<p class="sub">Chil never counts a payment as business on its own. Tell it what each one was.</p>';
-      h += '<div class="row" style="margin-bottom:8px"><button class="btn ghost small grow" data-selmode="1">' + (sel ? 'Cancel selecting' : 'Select several') + '</button>' + (!sel && l.filter(function (r) { return r.dir === 'in'; }).length > 1 ? '<button class="btn ghost small grow" data-all="1">All received are sales</button>' : '') + '</div>';
-      var dir = sel && Object.keys(sel).length ? (S.D.tx.filter(function (r) { return sel[r.code]; })[0] || {}).dir : null;
-      h += l.slice(0, 80).map(function (r) {
-        var dis = sel && dir && r.dir !== dir;
-        return '<button class="list-item' + (dis ? ' dim' : '') + '" data-t="' + r.code + '" style="width:100%;text-align:left">' + (sel ? '<span class="cb' + (sel[r.code] ? ' on' : '') + '">' + (sel[r.code] ? '✓' : '') + '</span>' : '') + '<div class="grow"><b>' + U.esc(r.name) + '</b><small>' + U.fmtDay(r.date) + ' · ' + (r.dir === 'in' ? 'received' : 'sent') + '</small></div><b class="num ' + (r.dir === 'in' ? 'pos' : 'neg') + '">' + (r.dir === 'in' ? '+' : '−') + U.money2(r.amount) + '</b></button>';
-      }).join('');
-      if (l.length > 80) h += '<p class="hint">Showing 80. The rest appear as you classify these.</p>';
-      if (sel && Object.keys(sel).length) h += '<div class="selbar"><b>' + Object.keys(sel).length + ' selected</b><button class="go" data-do="1">Classify</button></div>';
+      h += '<p class="sub">' + l.length + ' waiting. Chil never counts a payment as business on its own. Tick several and press Classify, or tap one row.</p>';
+      var ins = l.filter(function (r) { return r.dir === 'in'; });
+      if (ins.length > 1) h += '<div class="row" style="margin-bottom:8px"><button class="btn ghost small grow" data-all="1">All received are sales</button></div>';
+      var lim = st.cfLimit || 50, n = Object.keys(st.sel).length;
+      h += '<div class="rows">' + l.slice(0, lim).map(function (r) {
+        return '<div class="mr" data-t="' + r.code + '"><span class="cb' + (st.sel[r.code] ? ' on' : '') + '" data-cb="' + r.code + '">' + (st.sel[r.code] ? '✓' : '') + '</span><div class="mm"><b class="nm">' + U.esc(r.name) + '</b><small>' + U.fmtDay(r.date) + ' ' + U.time12(r.time) + ' · ' + (r.dir === 'in' ? 'received' : 'sent') + '</small></div><div class="ma"><b class="num ' + (r.dir === 'in' ? 'pos' : 'neg') + '">' + (r.dir === 'in' ? '+' : '−') + U.money2(r.amount) + '</b><span class="tgc"><span class="untag">Tap to tag</span></span></div></div>';
+      }).join('') + '</div>';
+      if (l.length > lim) h += '<button class="btn ghost block" data-more="1" style="margin:8px 0">Show 50 more (' + (l.length - lim) + ' left)</button>';
+      h += '<div class="selbar sticky" id="cf-bar">' + cfBar(n) + '</div>';
       return h;
     },
     mount: function (root) {
-      U.$$('[data-t]', root).forEach(function (b) {
-        b.onclick = function () {
-          var c = b.getAttribute('data-t');
-          if (st.sel) { var r = S.D.tx.filter(function (x) { return x.code === c; })[0], first = Object.keys(st.sel)[0], fd = first && (S.D.tx.filter(function (x) { return x.code === first; })[0] || {}).dir; if (fd && r.dir !== fd) { U.toast('Pick received or sent, not both', 2500); return; } if (st.sel[c]) delete st.sel[c]; else st.sel[c] = 1; A.refresh(); }
-          else A.tagSheet(c);
+      st.sel = st.sel || {};
+      function bar() { var b = U.$('#cf-bar', root); if (!b) return; b.innerHTML = cfBar(Object.keys(st.sel).length); wire(); }
+      function dirOf(c) { return (S.D.tx.filter(function (x) { return x.code === c; })[0] || {}).dir; }
+      U.$$('[data-cb]', root).forEach(function (c) {
+        c.onclick = function (e) {
+          e.stopPropagation(); var k = c.getAttribute('data-cb'), first = Object.keys(st.sel)[0];
+          if (!st.sel[k] && first && dirOf(first) !== dirOf(k)) { U.toast('Tick received or sent, not both', 2500); return; }
+          if (st.sel[k]) delete st.sel[k]; else st.sel[k] = 1;
+          c.classList.toggle('on', !!st.sel[k]); c.textContent = st.sel[k] ? '✓' : ''; bar();
         };
       });
-      var sm = U.$('[data-selmode]', root); if (sm) sm.onclick = function () { st.sel = st.sel ? null : {}; A.refresh(); };
-      var dob = U.$('[data-do]', root); if (dob) dob.onclick = function () { var rs = S.D.tx.filter(function (x) { return st.sel && st.sel[x.code]; }); st.sel = null; confirmSheet(rs); };
+      U.$$('.mr[data-t]', root).forEach(function (b) { b.onclick = function () { A.tagSheet(b.getAttribute('data-t')); }; });
+      function wire() {
+        var dob = U.$('[data-do]', root); if (dob) dob.onclick = function () { var rs = S.D.tx.filter(function (x) { return st.sel[x.code]; }); if (!rs.length) return; st.sel = {}; confirmSheet(rs); };
+        var sa = U.$('[data-selall]', root); if (sa) sa.onclick = function () {
+          var l = O.pending(), d = (Object.keys(st.sel).length ? dirOf(Object.keys(st.sel)[0]) : (l[0] || {}).dir);
+          l.forEach(function (r) { if (r.dir === d) st.sel[r.code] = 1; });
+          U.$$('[data-cb]', root).forEach(function (c) { var on = !!st.sel[c.getAttribute('data-cb')]; c.classList.toggle('on', on); c.textContent = on ? '✓' : ''; });
+          U.toast('Ticked all ' + (d === 'in' ? 'received' : 'sent') + ' ones', 2200); bar();
+        };
+      }
+      wire();
+      var mo = U.$('[data-more]', root); if (mo) mo.onclick = function () { st.cfLimit = (st.cfLimit || 50) + 50; A.refresh(); };
       var a = U.$('[data-all]', root); if (a) a.onclick = function () {
         var ins = O.pending().filter(function (r) { return r.dir === 'in'; });
         A.confirm('Mark them all as sales?', ins.length + ' payments received will count as sales. You can still change any one later.', 'Yes, sales', function () { ins.forEach(function (r) { O.confirm(r, 'sale'); }); A.shell(); A.refresh(); });
