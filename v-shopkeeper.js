@@ -243,7 +243,7 @@
         U.$('#ak-go', b).onclick = function () {
           var n = U.$('#ak-n', b).value.trim(), e = U.$('#ak-e', b).value.trim().toLowerCase(), ids = U.$$('[data-sh]', b).filter(function (x) { return x.checked; }).map(function (x) { return x.getAttribute('data-sh'); });
           if (!n || !/^\S+@\S+\.\S+$/.test(e)) { U.$('#ak-err', b).textContent = 'Type their name and a correct email.'; return; } if (!ids.length) { U.$('#ak-err', b).textContent = 'Pick at least one shop.'; return; }
-          save({ email: e, name: n, shops: ids, names: namesFor(ids), paused: [], active: false, pending: true, bizName: S.D.settings.shopName }, function () { A.closeSheet(); U.toast('Request sent. Wait for them to say yes.', 3500); refreshList(root); });
+          save({ email: e, name: n, shops: ids, names: namesFor(ids), paused: [], active: false, pending: true, bizName: S.D.settings.shopName }, function () { A.closeSheet(); U.toast('Request sent. Wait for them to say yes.', 3500); refreshList(root); setTimeout(function () { A.hireEmailSheet({ email: e, name: n, bizName: S.D.settings.shopName, shopNames: ids.map(function (i) { return namesFor(ids)[i]; }).filter(Boolean) }); }, 350); });
         };
       });
     };

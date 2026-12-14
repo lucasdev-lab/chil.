@@ -55,7 +55,7 @@
   };
 
   function selBarInner(nsel, nrest) {
-    return '<b>' + nsel + ' ticked</b><button class="ghost2" data-selall="1"' + (nrest ? '' : ' disabled') + '>Select all</button><button class="ghost2" data-tagrest="1"' + (nrest ? '' : ' disabled') + '>Tag the rest (' + nrest + ')</button><button class="go" data-tagsel="1"' + (nsel ? '' : ' disabled') + '>Tag</button>';
+    return A.barGrip + '<b>' + nsel + ' ticked</b>' + (nsel ? '<button class="ghost2" data-clr="1" aria-label="Clear">✕</button>' : '') + '<button class="ghost2" data-selall="1"' + (nrest ? '' : ' disabled') + '>All (' + nrest + ')</button><button class="go" data-tagsel="1"' + (nsel ? '' : ' disabled') + '>Tag</button>';
   }
   function catCell(r) {
     if (r.dir === 'own') return '<span class="pill">Own money</span>';
@@ -199,7 +199,7 @@
       h += '</div>';
       if (more > 0) h += '<button class="btn ghost block" data-more="1" style="margin:8px 0">Show 50 more (' + more + ' left)</button>';
       h += '<div class="selbar sticky" id="m-sel"' + (nsel || nrest ? '' : ' style="display:none"') + '>' + selBarInner(nsel, nrest) + '</div>';
-      h += '<p class="hint center">Tick rows then press Tag, or tap a row to tag one. Fees are included in Out.</p>';
+      h += '<p class="hint center">Tap a row to tag one. To tag many: tick them (or press All), then Tag. Drag the ⠿ to move the bar. Fees are included in Out.</p>';
       return h;
     },
     mount: function (root) {
@@ -236,19 +236,9 @@
           if (rs.some(function (r) { return r.dir !== rs[0].dir; })) { U.toast('Tick received or sent, not both', 2500); return; }
           st.mSel = {}; A.confirmSheet(rs);
         };
-        var tr0 = U.$('[data-tagrest]', root); if (tr0) tr0.onclick = tagRest;
       }
       var mo = U.$('[data-more]', root); if (mo) mo.onclick = function () { st.mLimit = (st.mLimit || 50) + 50; A.refresh(); };
-      function tagRest() {
-        var l = visible().filter(function (r) { return r.dir !== 'own' && A.needsTag(r); });
-        var ins = l.filter(function (r) { return r.dir === 'in'; }), outs = l.filter(function (r) { return r.dir === 'out'; });
-        A.sheet('<h2>Tag the rest</h2><p class="mute">Give one tag to every payment here that has none.</p>' +
-          '<button class="menu-it" data-r="in"' + (ins.length ? '' : ' disabled') + '><span class="grow"><b>Money received</b><small>' + ins.length + ' payments · KSh ' + U.money2(ins.reduce(function (t, x) { return t + x.amount; }, 0)) + '</small></span><span class="chev">›</span></button>' +
-          '<button class="menu-it" data-r="out"' + (outs.length ? '' : ' disabled') + '><span class="grow"><b>Money sent</b><small>' + outs.length + ' payments · KSh ' + U.money2(outs.reduce(function (t, x) { return t + x.amount; }, 0)) + '</small></span><span class="chev">›</span></button>', function (b) {
-          U.$$('[data-r]', b).forEach(function (x) { x.onclick = function () { var d = x.getAttribute('data-r'); A.closeSheet(); setTimeout(function () { A.confirmSheet(d === 'in' ? ins : outs); }, 50); }; });
-        });
-      }
-      wireBar();
+      wireBar(); A.barFloat(U.$('#m-sel', root));
       U.$$('[data-acc]', root).forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-acc'); st.sim = 0; st.acct = ''; if (k.indexOf('sim:') === 0) st.sim = +k.slice(4); else if (k.indexOf('bank:') === 0) st.acct = k.slice(5); A.refresh(); }; });
       var rc = U.$('#acc-recv', root); if (rc) rc.onclick = function () { A.bankEntrySheet(st.acct); };
       var rn = U.$('#acc-ren', root); if (rn) rn.onclick = function () {

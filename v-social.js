@@ -357,7 +357,7 @@
         if (!ids.length) { U.$('#hr-x', b).textContent = 'Pick at least one shop.'; return; }
         var names = {}; ids.forEach(function (id) { shops.forEach(function (p) { if (p.id === id) names[id] = p.name; }); });
         Cloud.saveGrant({ email: e, name: n, shops: ids, names: names, paused: [], active: false, pending: true, bizName: S.D.settings.shopName || myName() })
-          .then(function () { A.closeSheet(); U.toast('Request sent. Waiting for their answer.', 3500); }, function (er) { U.$('#hr-x', b).textContent = errText(er); });
+          .then(function () { A.closeSheet(); U.toast('Request sent. Waiting for their answer.', 3500); setTimeout(function () { A.hireEmailSheet({ email: e, name: n, bizName: S.D.settings.shopName || myName(), shopNames: ids.map(function (i) { return names[i]; }).filter(Boolean) }); }, 350); }, function (er) { U.$('#hr-x', b).textContent = errText(er); });
       };
     });
   }

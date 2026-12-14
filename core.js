@@ -366,9 +366,10 @@
 
   A.drawer = function () {
     var items = [['customers', 'people', A.L ? A.L('cust') : 'People', 'Ranked by what they spent'], ['debts', 'debt', 'Debts', 'Who owes you, who you owe'], ['bank', 'bank', 'Bank', 'Bank balances'], ['spend', 'spend', 'Expenditure', 'Money out by category'], ['calc', 'calc', 'Calculator', 'Quick sums'], ['search', 'search', 'Search', 'Names, amounts, codes'], ['help', 'help', 'Help', 'Guide, answers, training'], ['train', 'help', 'Training', 'A quick lesson for first-time users'], ['team', 'people', 'Team and shops', 'Shops, staff, PINs'], ['shops', 'people', 'All shops together', 'Every shop at once'], ['more', 'gear', 'Settings', 'Shop, backup, subscription'], ['switch', 'people', 'Switch space', 'Business owner, Shopkeeper'], ['theme', 'gear', 'Theme', '20 colours with maths writing']];
+    items.push(['habits', 'spend', 'Habits', 'Tick your daily habits']);
     items.push(['refer', 'people', 'Refer a friend', 'Earn 100 tokens for each friend']);
     if (A.indiv && A.indiv()) items = items.filter(function (i) { return ['customers', 'team', 'shops', 'spend'].indexOf(i[0]) < 0; });
-    if (A.role && A.role() === 'staff') items = items.filter(function (i) { return ['calc', 'help', 'switch', 'theme', 'refer'].indexOf(i[0]) >= 0 && i[0] !== 'refer'; });
+    if (A.role && A.role() === 'staff') items = items.filter(function (i) { return ['calc', 'help', 'switch', 'theme', 'habits'].indexOf(i[0]) >= 0; });
     if (C.Cloud && C.Cloud.isAdmin && C.Cloud.isAdmin()) items.push(['admin', 'gear', 'Admin', 'Reports, warnings, suspensions']);
     var role = A.role ? A.role() : 'owner';
     A.sheet('<h2>Menu</h2>' + items.map(function (i) { return '<button class="menu-it" data-go="' + i[0] + '"><span class="mi">' + A.IC[i[1]] + '</span><span class="grow"><b>' + U.esc(i[2]) + '</b><small>' + U.esc(i[3]) + '</small></span><span class="chev">›</span></button>'; }).join('') + (A.role && S.team().staff.length ? '<button class="menu-it" data-go="who"><span class="mi">' + A.IC.people + '</span><span class="grow"><b>Switch user</b><small>Owner or staff</small></span><span class="chev">›</span></button>' : ''), function (b) {
@@ -397,12 +398,12 @@
       U.toast('Press back again to exit', 2200, 'exit');
     });
   };
-  A.MORE_SUB = ['team', 'shops', 'money', 'notes', 'customers', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
+  A.MORE_SUB = ['habits', 'team', 'shops', 'money', 'notes', 'customers', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
   A.backTarget = function () { return A.MORE_SUB.indexOf(A.st.tab) >= 0 && A.st.from === 'menu' ? 'menu' : 'home'; };
   A.go = function (tab, silent) {
     if (tab === 'sum') A.st.sumSub = 'sum';
     if (tab === 'biz') { A.st.sumSub = 'biz'; tab = 'sum'; }   // Business now lives inside Summary
-    if (A.role && A.role() === 'staff' && ['home', 'stock', 'today', 'who', 'money', 'soc', 'notes'].indexOf(tab) < 0) tab = 'home';
+    if (A.role && A.role() === 'staff' && ['home', 'stock', 'today', 'who', 'money', 'soc', 'notes', 'habits'].indexOf(tab) < 0) tab = 'home';
     if (tab === 'who') { A.whoScreen(); return; }
     if (tab === 'home' && A.mode && A.mode() !== 'business') tab = 'money';
     var prev = A.st.tab;

@@ -176,7 +176,7 @@
     exportAll: function () {
       return {
         app: 'chil', version: 1, source: window.ChilApp ? 'app' : 'web', exportedAt: new Date().toISOString(), account: (Store.profiles().list.filter(function (x) { return x.id === active; })[0] || {}).name,
-        settings: D.settings, tx: D.tx, rules: D.rules, biz: D.biz, debts: D.debts, cash: D.cash, personal: D.personal, ops: D.ops
+        settings: D.settings, tx: D.tx, rules: D.rules, biz: D.biz, debts: D.debts, cash: D.cash, personal: D.personal, ops: D.ops, habits: (C.Habits && C.Habits.dump()) || {}
       };
     },
     // Returns {ok, message, counts}. mode: 'replace' only (simple and predictable).
@@ -192,6 +192,7 @@
       D.cash = cleanCash(obj.cash);
       D.personal = cleanPersonal(obj.personal);
       D.ops = C.Ops.clean(obj.ops);
+      if (obj.habits && C.Habits) C.Habits.load(obj.habits, false);
       migrate();
       migrate3();
       Store.commit();
@@ -211,6 +212,7 @@
     mergeAll: function (obj) {
       if (!obj || obj.app !== 'chil' || !Array.isArray(obj.tx) || !Array.isArray(obj.debts)) return { ok: false, message: 'This file is not a Chil backup.' };
       var add = { tx: 0, debts: 0, other: 0 };
+      if (obj.habits && C.Habits) C.Habits.load(obj.habits, true);
       function key(x) { return x && x.id ? 'id:' + x.id : JSON.stringify(x); }
       function union(mine, theirs, kf, counter) {
         var seen = {}; mine.forEach(function (x) { seen[kf(x)] = 1; });

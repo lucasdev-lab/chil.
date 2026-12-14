@@ -251,7 +251,7 @@
       });
   }
   A.confirmSheet = confirmSheet;
-  function cfBar(n, tot) { return '<b>' + n + ' ticked</b><button class="ghost2" data-selall="1">Select all</button><button class="go" data-do="1"' + (n ? '' : ' disabled') + '>Classify</button>'; }
+  function cfBar(n, tot) { return A.barGrip + '<b>' + n + ' ticked</b><button class="ghost2" data-selall="1">All</button><button class="go" data-do="1"' + (n ? '' : ' disabled') + '>Classify</button>'; }
   A.V.confirm = {
     html: function () {
       var l = O.pending().sort(function (a, b) { return (b.ts || '') < (a.ts || '') ? -1 : 1; });
@@ -271,6 +271,7 @@
     },
     mount: function (root) {
       st.sel = st.sel || {};
+      A.barFloat(U.$('#cf-bar', root));
       function bar() { var b = U.$('#cf-bar', root); if (!b) return; b.innerHTML = cfBar(Object.keys(st.sel).length); wire(); }
       function dirOf(c) { return (S.D.tx.filter(function (x) { return x.code === c; })[0] || {}).dir; }
       U.$$('[data-cb]', root).forEach(function (c) {
