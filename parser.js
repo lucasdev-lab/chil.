@@ -45,7 +45,7 @@
           account: /pochi/i.test(m[6]) ? 'Pochi' : 'M-PESA', balance: num(m[7]), bucket: 'personal', auto: true, tag: null, date: w.date, time: w.time, ts: w.ts };
       } },
     { kind: 'airtime', verified: true,
-      re: new RegExp('^' + CODE + CONF + 'You bought Ksh' + AMT + ' of airtime on ' + DATE + ' at ' + TIME + '\\s*\\.?\\s*New M-PESA balance is Ksh' + AMT + '\\.?\\s*Transaction cost, Ksh' + AMT, 'i'),
+      re: new RegExp('^' + CODE + CONF + 'You bought Ksh' + AMT + ' of airtime(?: for \\S+)? on ' + DATE + ' at ' + TIME + '\\s*\\.?\\s*New (?:M-PESA )?balance is Ksh' + AMT + '\\.?\\s*Transaction cost, Ksh' + AMT, 'i'),
       build: function (m) {
         var w = when(m[3], m[4]);
         return { code: m[1], dir: 'out', amount: num(m[2]), fee: num(m[6]), name: 'Airtime',
@@ -65,6 +65,14 @@
         var w = when(m[4], m[5]), to = /^to$/i.test(m[3]);
         return { code: m[1], dir: 'own', amount: num(m[2]), fee: m[8] ? num(m[8]) : 0, name: to ? 'M-PESA to M-Shwari' : 'M-Shwari to M-PESA',
           account: 'Both', balance: num(m[6]), shwariBal: num(m[7]), bucket: null, tag: null, date: w.date, time: w.time, ts: w.ts };
+      } },
+    // M-Shwari, second wording: "transferred from M-Shwari account ... M-Shwari balance is X .M-PESA balance is Y .Transaction cost Ksh.0.00"
+    { kind: 'own-transfer', verified: true,
+      re: new RegExp('^' + CODE + CONF + 'Ksh\\s?' + AMT + ' transferred (to|from) M-?Shwari account on ' + DATE + ' at ' + TIME + '\\s*\\.*\\s*M-?Shwari balance is Ksh\\s?' + AMT + '\\s*\\.*\\s*M-PESA balance is Ksh\\s?' + AMT + '(?:\\s*\\.*\\s*Transaction cost,? Ksh\\.?\\s?' + AMT + ')?', 'i'),
+      build: function (m) {
+        var w = when(m[4], m[5]), to = /^to$/i.test(m[3]);
+        return { code: m[1], dir: 'own', amount: num(m[2]), fee: m[8] ? num(m[8]) : 0, name: to ? 'M-PESA to M-Shwari' : 'M-Shwari to M-PESA',
+          account: 'Both', balance: num(m[7]), shwariBal: num(m[6]), bucket: null, tag: null, date: w.date, time: w.time, ts: w.ts };
       } },
     // Till and shop payments: "Ksh100.00 paid to NAME. on ..." (from M-PESA or Pochi)
     { kind: 'paid', verified: true,
@@ -132,6 +140,7 @@
 
   var SKIP = [
     { why: 'Failed send (not enough balance)', re: /^failed\./i },
+    { why: 'Balance check (not a payment)', re: /your account balance was/i },
     { why: 'Cancelled request', re: /^you have cancelled/i },
     { why: 'Account activation notice', re: /^to activate your m-pesa/i },
     { why: 'Fuliza notice (a loan, not counted as money in or out)', re: /fuliza m-?pesa/i },
