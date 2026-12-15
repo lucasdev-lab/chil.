@@ -34,17 +34,18 @@
       '<div class="gap"></div><button class="btn ghost block" id="ic-skip">Not counted (my own money moving)</button>', function (b) {
       function finish(tag, skip) {
         always = !!(U.$('#al', b) && U.$('#al', b).checked);
-        list.forEach(function (x) { if (skip) { x.conf = 'notbiz'; S.commit('tx'); } else O.confirm(x, kindOf(x), tag); });
+        list.forEach(function (x) { if (skip) x.conf = 'notbiz'; else O.confirm(x, kindOf(x), tag, true); });
         if (!skip && tag) {
           var c = custom(), arr = inn ? c.earn : c.spend, base = inn ? EARN : SPEND;
           if (base.indexOf(tag) < 0 && arr.indexOf(tag) < 0) { arr.push(tag); S.D.rules['ind|tags'] = c; }
           var extra = 0;
           if (!many && always) {
             S.D.rules['conf|' + r.dir + '|' + U.key(r.name)] = { conf: kindOf(r), tag: tag, auto: true };
-            S.D.tx.slice().forEach(function (x) { if (x !== r && x.dir === r.dir && U.key(x.name) === U.key(r.name) && O.needsConfirm(x)) { O.confirm(x, kindOf(x), tag); extra++; } });
+            S.D.tx.slice().forEach(function (x) { if (x !== r && x.dir === r.dir && U.key(x.name) === U.key(r.name) && O.needsConfirm(x)) { O.confirm(x, kindOf(x), tag, true); extra++; } });
           }
           S.commit('rules'); finish.extra = extra;
         }
+        S.commit('tx');
         A.closeSheet(); A.shell(); A.refresh(); U.toast(many ? list.length + ' tagged' : finish.extra ? 'Saved. ' + finish.extra + ' more done too.' : 'Saved', 3200);
       }
       U.$$('[data-t]', b).forEach(function (x) { x.onclick = function () { finish(x.getAttribute('data-t')); }; });

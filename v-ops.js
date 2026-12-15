@@ -220,19 +220,18 @@
             return;
           }
           if (shop && shop !== S.profiles().active) {
-            list.forEach(function (x) {
-              var rec = JSON.parse(JSON.stringify(x)); delete rec.conf;
-              S.peek(shop, function () { S.D.tx.push(rec); O.confirm(rec, conf, tag); });
-              S.D.tx = S.D.tx.filter(function (y) { return y !== x; });
-            });
+            var moved = list.map(function (x) { var rec = JSON.parse(JSON.stringify(x)); delete rec.conf; return rec; });
+            S.peek(shop, function () { moved.forEach(function (rec) { S.D.tx.push(rec); O.confirm(rec, conf, tag, true); }); S.commit('tx', 'rules', 'debts'); });
+            var goneSet = new Set(list); S.D.tx = S.D.tx.filter(function (y) { return !goneSet.has(y); });
             S.commit('tx'); A.closeSheet(); A.shell(); A.refresh(); U.toast('Saved to ' + (shops.filter(function (q) { return q.id === shop; })[0] || {}).name); return;
           }
-          list.forEach(function (x) { O.confirm(x, conf, tag); });
+          list.forEach(function (x) { O.confirm(x, conf, tag, true); });
           var extra = 0;
           if (!many && conf !== 'own') {
             S.D.rules['conf|' + r.dir + '|' + U.key(r.name)] = { conf: conf, tag: tag || null, auto: always }; S.commit('rules');
-            if (always) S.D.tx.slice().forEach(function (x) { if (x !== r && x.dir === r.dir && U.key(x.name) === U.key(r.name) && O.needsConfirm(x)) { O.confirm(x, conf, tag); extra++; } });
+            if (always) S.D.tx.slice().forEach(function (x) { if (x !== r && x.dir === r.dir && U.key(x.name) === U.key(r.name) && O.needsConfirm(x)) { O.confirm(x, conf, tag, true); extra++; } });
           }
+          S.commit('tx', 'rules', 'debts');
           A.closeSheet(); A.shell(); A.refresh(); U.toast(many ? list.length + ' payments classified' : extra ? 'Saved. ' + extra + ' more from ' + r.name + ' done too.' : always ? 'Saved. Every new one from ' + r.name + ' will be done for you.' : 'Saved', 3500);
         }
         U.$$('[data-o]', b).forEach(function (x) {
@@ -296,7 +295,7 @@
       var mo = U.$('[data-more]', root); if (mo) mo.onclick = function () { st.cfLimit = (st.cfLimit || 50) + 50; A.refresh(); };
       var a = U.$('[data-all]', root); if (a) a.onclick = function () {
         var ins = O.pending().filter(function (r) { return r.dir === 'in'; });
-        A.confirm('Mark them all as sales?', ins.length + ' payments received will count as sales. You can still change any one later.', 'Yes, sales', function () { ins.forEach(function (r) { O.confirm(r, 'sale'); }); A.shell(); A.refresh(); });
+        A.confirm('Mark them all as sales?', ins.length + ' payments received will count as sales. You can still change any one later.', 'Yes, sales', function () { ins.forEach(function (r) { O.confirm(r, 'sale', null, true); }); S.commit('tx'); A.shell(); A.refresh(); });
       };
     }
   };
@@ -305,7 +304,8 @@
   var origApply = A.applyRules;
   A.applyRules = function (list) {
     var n = origApply ? origApply.apply(this, arguments) : 0;
-    list.forEach(function (r) { if (O.needsConfirm(r)) { var ru = O.autoRule(r); if (ru) { O.confirm(r, ru.conf, ru.tag); n++; } } });
+    var n0 = n; list.forEach(function (r) { if (O.needsConfirm(r)) { var ru = O.autoRule(r); if (ru) { O.confirm(r, ru.conf, ru.tag, true); n++; } } });
+    if (n > n0) S.commit('tx', 'rules', 'debts');
     return n;
   };
 

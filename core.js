@@ -228,14 +228,14 @@
     return out;
   };
   // Own money moved between your accounts is not income or spending. Only the fee counts.
-  A.setTransfer = function (r, on) {
+  A.setTransfer = function (r, on, quiet) {
     if (on && !r.xfer && (r.dir === 'in' || r.dir === 'out')) {
       r.xfer = true; r.dir0 = r.dir; r.kind0 = r.kind; r.dir = 'own';
       r.kind = r.kind === 'bank-cash-deposit' ? 'cash-to-bank' : 'transfer';
     } else if (!on && r.xfer) {
       r.dir = r.dir0 || r.dir; r.kind = r.kind0 || r.kind; delete r.xfer; delete r.dir0; delete r.kind0;
     }
-    S.commit('tx');
+    if (!quiet) S.commit('tx');
   };
   // A bank credit from M-Pesa that matches an M-Pesa payment of the same amount at about the same time is your own money moving.
   A.linkTransfers = function (list) {

@@ -123,7 +123,7 @@
   A.barGrip = '<span class="grip" aria-label="Drag to move">⠿</span>';
 
   /* ---------- the floating circle on Home ---------- */
-  var fab = null, HOME = ['home', 'today', 'money'];
+  var fab = null, HOME = ['home', 'today'];
   function fabUpdate() {
     if (!fab) return; var p = C.Habits.pct(), show = HOME.indexOf(st.tab) >= 0 && !document.querySelector('#sheet.open, #sheet[style*="block"]');
     fab.style.display = HOME.indexOf(st.tab) >= 0 ? 'flex' : 'none';

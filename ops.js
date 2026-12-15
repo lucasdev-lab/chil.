@@ -145,16 +145,16 @@
   O.needsConfirm = function (r) { return !!r && (r.dir === 'in' || r.dir === 'out') && !r.conf && !r.xfer; };
   O.autoRule = function (r) { var ru = S.D.rules['conf|' + r.dir + '|' + U.key(r.name)]; return ru && ru.auto && ru.conf ? ru : null; };
   O.pending = function (date) { return S.D.tx.filter(function (r) { return O.needsConfirm(r) && (!date || r.date === date); }); };
-  O.confirm = function (r, conf, tag) {
+  O.confirm = function (r, conf, tag, quiet) {
     r.conf = conf; if (tag) r.tag = tag; else if (conf === 'sale') r.tag = 'Sales';
     r.bucket = conf === 'sale' || conf === 'expense' || conf === 'stock' ? 'business' : (conf === 'home' ? 'personal' : r.bucket);
     delete r.auto;
-    if (conf === 'own') { S.D.rules['own|' + U.key(r.name)] = { own: true }; S.commit('rules'); C.A.setTransfer(r, true); }
+    if (conf === 'own') { S.D.rules['own|' + U.key(r.name)] = { own: true }; if (!quiet) S.commit('rules'); C.A.setTransfer(r, true, quiet); }
     if (conf === 'debt' && r.dir === 'in') {
       var k = U.key(r.name), d = S.D.debts.filter(function (x) { return x.kind === 'owed' && U.key(x.name) === k && C.A.debtInfo(x).key !== 'paid'; })[0];
-      if (d) { d.payments = d.payments || []; d.payments.push({ id: U.uid(), date: r.date, amount: Math.min(r.amount, C.A.debtInfo(d).bal), code: r.code }); S.commit('debts'); }
+      if (d) { d.payments = d.payments || []; d.payments.push({ id: U.uid(), date: r.date, amount: Math.min(r.amount, C.A.debtInfo(d).bal), code: r.code }); if (!quiet) S.commit('debts'); }
     }
-    S.commit('tx');
+    if (!quiet) S.commit('tx');
   };
   O.undoConfirm = function (r) { if (r.xfer) C.A.setTransfer(r, false); delete r.conf; S.commit('tx'); };
 
