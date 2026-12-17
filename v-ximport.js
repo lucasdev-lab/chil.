@@ -53,4 +53,28 @@
     }, 80);
     return r;
   };
+
+  /* WhatsApp banner on Money: help to set up automatic reading with X tracker. Hidden once a file from X tracker was imported, or when closed. */
+  var XB = 'chil.xbanner.off';
+  function xbOn() {
+    try { if (localStorage.getItem(XB)) return false; } catch (e) { /* ignore */ }
+    if (!window.CHIL_CONFIG.SELLER_WHATSAPP) return false;
+    if ((A.role && A.role() === 'staff') || (C.SK && C.SK.active && C.SK.active())) return false;
+    return !S.D.tx.some(function (r) { return r && r.imported === 'x'; });
+  }
+  function xbHtml() {
+    if (!xbOn()) return '';
+    var wa = 'https://wa.me/' + String(window.CHIL_CONFIG.SELLER_WHATSAPP).replace(/\D/g, '') + '?text=' + encodeURIComponent('Hello, I use Chil Business. Please help me set up automatic reading of my M-Pesa and bank messages with X tracker.');
+    return '<div class="xbn" style="position:relative"><a class="helpwa" href="' + wa + '" target="_blank" rel="noopener"><span class="hw-ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.2-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.8 0-1.3.7-1.9.9-2.2.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.4.6-.3.4c-.1.2-.3.3-.1.6.5.8 1.2 1.5 2 2 .3.2.5.1.7-.1l.5-.6c.2-.2.4-.2.6-.1l1.9.9c.2.1.4.2.5.3.1.2.1.7-.1 1.3z"/></svg></span>' +
+      '<span class="hw-tx"><b>Want automatic reading?</b><small>Chat with us to set up X tracker</small></span></a><button type="button" class="xbn-x" aria-label="Close" style="position:absolute;top:4px;right:8px;background:none;border:0;color:#fff;font-size:18px;padding:6px">✕</button></div>';
+  }
+  if (A.V && A.V.money) {
+    var mh = A.V.money.html, mm = A.V.money.mount;
+    A.V.money.html = function () { return xbHtml() + mh.apply(this, arguments); };
+    A.V.money.mount = function (root) {
+      var r = mm.apply(this, arguments), x = root && root.querySelector && root.querySelector('.xbn-x');
+      if (x) x.onclick = function (e) { e.preventDefault(); try { localStorage.setItem(XB, '1'); } catch (er) { /* ignore */ } var n = x.closest('.xbn'); if (n) n.remove(); };
+      return r;
+    };
+  }
 })();

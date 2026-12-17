@@ -28,6 +28,8 @@
   function hashPin(pin) { var salt = U.uid(); return sha(salt + ':' + pin).then(function (h) { return salt + ':' + h; }); }
   function checkPin(pin, stored) { if (!stored) return Promise.resolve(false); var p = stored.split(':'); return sha(p[0] + ':' + pin).then(function (h) { return h === p[1]; }); }
 
+  // keep a scrambled copy of the email password on this phone, so the owner can unlock with no internet
+  A.pwStore = function (email, pw) { return hashPin(pw).then(function (h) { try { localStorage.setItem('chil.pwh', JSON.stringify({ e: String(email).toLowerCase(), h: h })); } catch (e) { /* ignore */ } }); };
   A.whoScreen = function (done) {
     var t = team(), pick = null, pin = '';
     function afterLogin(w, keep) {
@@ -51,7 +53,29 @@
         U.$$('[data-w]', root).forEach(function (b) { b.onclick = function () { pick = b.getAttribute('data-w'); pin = ''; keypad(''); }; });
       });
     }
+    function ownerPass(msg) {
+      var em = ((C.Cloud.user() || {}).email || '').toLowerCase();
+      A.screen('', '<div class="pad center" style="justify-content:center">' + C.Logo.icon(64) + '<h2 style="margin-top:14px">Business owner</h2><p class="mute">' + U.esc(em) + '</p><div style="width:100%;max-width:340px;text-align:left"><label class="f">Your email password</label><input class="in" id="op-pw" type="password" autocomplete="current-password" maxlength="60"><label class="chk"><input type="checkbox" id="op-show"> Show password</label><div class="err" id="op-err" style="min-height:20px">' + U.esc(msg || '') + '</div><button type="button" class="btn green block" id="op-go" style="min-height:52px">Log in</button><div class="gap"></div><button type="button" class="btn ghost block" id="op-fg" style="min-height:52px">I forgot my password</button><div class="gap"></div><button type="button" class="hint" id="op-back" style="padding:10px">‹ Back</button></div></div>', function (root) {
+        var pw = U.$('#op-pw', root), err = U.$('#op-err', root);
+        U.$('#op-show', root).onchange = function () { pw.type = this.checked ? 'text' : 'password'; };
+        U.$('#op-back', root).onclick = list;
+        U.$('#op-fg', root).onclick = function () { C.Cloud.reset(em).then(function () { err.style.color = 'inherit'; err.textContent = 'We sent a reset link to ' + em + '.'; }, function (e) { err.style.color = ''; err.textContent = C.Cloud.friendly(e); }); };
+        function ok() { afterLogin({ role: 'owner', id: 'owner' }, true); }
+        function online() {
+          var btn = U.$('#op-go', root); btn.textContent = 'Please wait...';
+          C.Cloud.signIn(em, pw.value).then(function () { A.pwStore(em, pw.value); ok(); }, function (e) { btn.disabled = false; btn.textContent = 'Log in'; err.style.color = ''; err.textContent = C.Cloud.friendly(e); });
+        }
+        function go() {
+          err.style.color = ''; err.textContent = ''; if (!pw.value) { err.textContent = 'Please type your password.'; return; }
+          var btn = U.$('#op-go', root); btn.disabled = true;
+          var st = null; try { st = JSON.parse(localStorage.getItem('chil.pwh') || 'null'); } catch (e) { st = null; }
+          if (st && st.e === em && st.h) checkPin(pw.value, st.h).then(function (good) { if (good) ok(); else online(); }); else online();
+        }
+        U.$('#op-go', root).onclick = go; pw.onkeydown = function (e) { if (e.key === 'Enter') go(); };
+      });
+    }
     function keypad(msg) {
+      if (pick === 'owner' && C.Cloud && C.Cloud.signedIn && C.Cloud.signedIn()) { ownerPass(msg); return; }
       var nm = pick === 'owner' ? 'Business owner' : (t.staff.filter(function (x) { return x.id === pick; })[0] || {}).name;
       A.pinPad({
         title: nm, sub: msg || 'Type your password, then press Go', back: { label: 'Back', fn: list },

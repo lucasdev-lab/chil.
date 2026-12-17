@@ -183,13 +183,19 @@
     var how = '<div class="card"><h3>How it works</h3><ol class="steps" style="padding-left:18px;margin:6px 0"><li>Send your link to a friend.</li><li>They open it and set up Chil.</li><li>When they have finished setting up and logged in to the cloud, you get <b>100 tokens</b>.</li></ol>' +
       '<p class="mute">Tokens are a balance for now. Later they will be used for discounts or promotions. At the start, 1 token is worth about KSh 1. After that, the value is the promotion fund divided by all tokens given out, never more than KSh 1. Example: a fund of KSh 50,000 and 60,000 tokens makes one token worth KSh 0.83.</p></div>';
     A.sheet('<h2>Refer a friend</h2>' + (signed ? '<div class="card"><small class="mute">My code</small><div class="big" style="font-size:26px;letter-spacing:1px">' + esc(code) + '</div><small class="mute" style="word-break:break-all">' + esc(link) + '</small><div class="gap"></div><div class="row"><button class="btn grow" id="rf-share">Share my link</button><button class="btn ghost grow" id="rf-copy">Copy</button></div></div>' +
-      '<div class="card"><small class="mute">My tokens</small><div class="big" id="rf-tok" style="font-size:26px">…</div><small class="mute" id="rf-n"></small></div>'
+      '<div class="card"><small class="mute">My tokens</small><div class="big" id="rf-tok" style="font-size:26px">…</div><small class="mute" id="rf-n"></small><div class="gap"></div><button class="btn ghost block" id="rf-redeem" disabled style="opacity:.6">Redeem opens 1 Dec 2027</button></div>' +
+      '<div class="card"><h3>Your M-Pesa number for rewards</h3><p class="mute">Optional. Only the Chil seller sees it, and only to pay your rewards when redeeming opens.</p><input class="in" id="rf-pay" type="tel" inputmode="tel" maxlength="16" placeholder="07XX XXX XXX" value="' + esc(A.payoutGet ? (A.payoutGet() ? '0' + A.payoutGet().slice(3) : '') : '') + '"><div class="err" id="rf-pe"></div><button class="btn ghost block" id="rf-ps" style="margin-top:8px">Save number</button></div>'
       : '<div class="card"><b>Log in to the cloud first</b><p class="mute">Your code comes from your cloud account. Open Settings, log in or create the account, then come back here.</p></div>') + how, function (b) {
       if (!signed) return;
       U.$('#rf-copy', b).onclick = function () { try { navigator.clipboard.writeText(link); U.toast('Link copied'); } catch (e) { U.toast('Press and hold the link to copy'); } };
       U.$('#rf-share', b).onclick = function () {
         var msg = 'I use Chil to keep my money records. Set it up with my link: ' + link;
         if (navigator.share) navigator.share({ text: msg }).catch(function () {}); else window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+      };
+      U.$('#rf-ps', b).onclick = function () {
+        var raw = U.$('#rf-pay', b).value.trim(), n = raw ? A.payoutNorm(raw) : '', e = U.$('#rf-pe', b);
+        if (raw && !n) { e.textContent = 'Type a Safaricom number like 0712 345 678.'; return; }
+        e.textContent = ''; A.payoutSave(n).then(function () { U.toast(n ? 'Number saved' : 'Number removed', 2000); });
       };
       C.Cloud.refClaims().then(function (rows) { var n = rows.length; U.$('#rf-tok', b).textContent = (n * 100).toLocaleString() + ' tokens'; U.$('#rf-n', b).textContent = n + (n === 1 ? ' friend has' : ' friends have') + ' set up Chil with my link'; }, function () { U.$('#rf-tok', b).textContent = '–'; U.$('#rf-n', b).textContent = 'Could not load. Check the internet and try again.'; });
     });

@@ -4,12 +4,37 @@
   var q = '';
 
   function norm(s) { return String(s == null ? '' : s).toLowerCase(); }
+  function commas(t) { return String(t).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
   function amounts(n) {
     if (n == null || isNaN(n)) return '';
-    var r = U.round2(n);
-    return [String(r), r.toFixed(2), U.money(r), U.money2(r)].join(' ');
+    var r = U.round2(n), f = r.toFixed(2), i = f.split('.');
+    return [String(r), f, commas(Math.round(r)), commas(i[0]) + '.' + i[1]].join(' ');
   }
+  var cache = (typeof WeakMap !== 'undefined') ? new WeakMap() : null;
+  function sigOf(r) { return [r.name, r.code, r.tag, r.bucket, r.account, r.amount, r.fee, r.balance, r.date, r.time, r.dir, r.sim, S.D.settings.simNames[r.sim] || '', A.needsTag(r) ? 1 : 0].join('\u0001'); }
   function txHay(r) {
+    if (!cache) return txHayRaw(r);
+    var sg = sigOf(r), c = cache.get(r);
+    if (c && c.s === sg) return c.h;
+    var h = txHayRaw(r); cache.set(r, { s: sg, h: h }); return h;
+  }
+  var filled = -1, warming = null, waiters = [];
+  // Fill the search texts a little at a time (about 12 ms, then let the screen breathe), so typing never freezes the phone.
+  function warm(done) {
+    var rows = S.D.tx, n = rows.length;
+    if (filled === n) { if (done) done(); return; }
+    if (done) waiters.push(done);
+    if (warming) return;
+    var i = 0; warming = true;
+    (function step() {
+      var t0 = Date.now(), L = S.D.tx;
+      if (L !== rows) { rows = L; n = L.length; i = 0; }
+      while (i < n && Date.now() - t0 < 12) { txHay(rows[i]); i++; }
+      if (i < n) { setTimeout(step, 8); return; }
+      filled = n; warming = null; var w = waiters; waiters = []; w.forEach(function (f) { f(); });
+    })();
+  }
+  function txHayRaw(r) {
     var d = U.parseISO(r.date);
     return norm([r.name, r.code, r.tag, r.bucket, r.account, amounts(r.amount), amounts(r.fee), amounts(r.balance), r.date, U.fmtDay(r.date), U.fmtDayYear(r.date),
       U.MONTHS[d.getMonth()], U.DAYS[d.getDay()], r.time, U.time12(r.time),
@@ -84,8 +109,16 @@
         U.$$('[data-work]', res).forEach(function (e) { e.onclick = function () { A.go('biz'); }; });
         x.classList.toggle('hide', !q);
       }
-      inp.oninput = function () { q = inp.value; res.innerHTML = resultHTML(); bind(); };
-      x.onclick = function () { q = ''; inp.value = ''; res.innerHTML = resultHTML(); bind(); inp.focus(); };
+      var tm = 0;
+      var seq = 0;
+      function run() {
+        var my = ++seq;
+        if (q && filled !== S.D.tx.length) { res.innerHTML = '<p class="hint">Getting your records ready to search…</p>'; warm(function () { if (my === seq) { res.innerHTML = resultHTML(); bind(); } }); return; }
+        res.innerHTML = resultHTML(); bind();
+      }
+      inp.oninput = function () { q = inp.value; x.classList.toggle('hide', !q); clearTimeout(tm); tm = setTimeout(run, S.D.tx.length > 800 ? 250 : 0); };
+      warm();
+      x.onclick = function () { q = ''; inp.value = ''; clearTimeout(tm); run(); inp.focus(); };
       bind();
       if (!q) setTimeout(function () { try { inp.focus(); } catch (e) { /* ignore */ } }, 50);
     },

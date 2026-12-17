@@ -13,12 +13,13 @@
   var Cloud = C.Cloud = { enabled: function () { return !!fb(); }, user: function () { var a = auth(); return a ? { uid: a.uid, email: a.email } : null; }, lastSync: function () { return last; } };
 
   function post(url, body, form) {
-    return fetch(url, { method: 'POST', headers: { 'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json' }, body: form ? body : JSON.stringify(body) })
-      .then(function (r) { return r.json().then(function (j) { if (!r.ok) { var e = new Error((j.error && j.error.message) || 'ERROR'); e.code = (j.error && j.error.message) || ''; throw e; } return j; }); });
+    var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null, tm = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) { /* ignore */ } }, 20000) : 0;
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json' }, body: form ? body : JSON.stringify(body), signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { clearTimeout(tm); return r.json().then(function (j) { if (!r.ok) { var e = new Error((j.error && j.error.message) || 'ERROR'); e.code = (j.error && j.error.message) || ''; throw e; } return j; }); }, function (e) { clearTimeout(tm); if (e && e.name === 'AbortError') { var t = new Error('TIMEOUT'); t.code = 'TIMEOUT'; throw t; } throw e; });
   }
   function save(j, email) {
     var a = { uid: j.localId || j.user_id, email: email || (auth() || {}).email, idToken: j.idToken || j.id_token, refreshToken: j.refreshToken || j.refresh_token, exp: Date.now() + ((+j.expiresIn || +j.expires_in || 3600) - 120) * 1000 };
-    put(AK(), a); return a;
+    put(AK(), a); try { sessionStorage.setItem('chil.sess', '1'); } catch (e) { /* ignore */ } return a;
   }
   function friendly(e) {
     var c = String(e && e.code || e && e.message || '');
@@ -28,12 +29,13 @@
     if (/INVALID_EMAIL|MISSING_EMAIL/.test(c)) return 'Please type a correct email.';
     if (/TOO_MANY/.test(c)) return 'Too many tries. Wait a few minutes and try again.';
     if (/Failed to fetch|NetworkError|Load failed/i.test(c)) return 'No internet. Try again when you are online.';
+    if (/TIMEOUT/.test(c)) return 'The network is slow. Please try again.';
     return 'Something went wrong. Please try again.';
   }
   Cloud.signUp = function (email, pw) { var f = fb(); return post('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + f.apiKey, { email: email, password: pw, returnSecureToken: true }).then(function (j) { return save(j, email); }); };
   Cloud.signIn = function (email, pw) { var f = fb(); return post('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + f.apiKey, { email: email, password: pw, returnSecureToken: true }).then(function (j) { return save(j, email); }); };
   Cloud.reset = function (email) { var f = fb(); return post('https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=' + f.apiKey, { requestType: 'PASSWORD_RESET', email: email }); };
-  Cloud.signOut = function () { try { localStorage.removeItem(AK()); if (AK() === AUTH) { localStorage.removeItem(SY); localStorage.removeItem(RH); localStorage.removeItem('chil.cloud.init'); } } catch (e) { /* ignore */ } };
+  Cloud.signOut = function () { try { localStorage.removeItem(AK()); if (AK() === AUTH) { localStorage.removeItem(SY); localStorage.removeItem(RH); localStorage.removeItem('chil.cloud.init'); localStorage.removeItem('chil.pwh'); } } catch (e) { /* ignore */ } };
   function token() {
     var a = auth(); if (!a) return Promise.reject(new Error('NOT_SIGNED_IN'));
     if (Date.now() < a.exp) return Promise.resolve(a);
@@ -325,7 +327,9 @@
       });
     }).catch(function (e) {
       OWN = null; busy = false; var c = String(e && (e.code || e.message) || '');
-      if (/INVALID_REFRESH|TOKEN_EXPIRED|USER_NOT_FOUND|USER_DISABLED|NOT_SIGNED_IN|UNAUTHENTICATED/.test(c)) { Cloud.signOut(); setStatus('Please log in again'); if (manual) U.toast('Please log in again', 3500); }
+      if (/INVALID_REFRESH|TOKEN_EXPIRED|USER_NOT_FOUND|USER_DISABLED/.test(c)) { Cloud.signOut(); setStatus('Please log in again'); if (manual) U.toast('Please log in again', 3500); document.dispatchEvent(new Event('chil-loggedout')); }
+      else if (/NOT_SIGNED_IN/.test(c)) { setStatus('Please log in again'); document.dispatchEvent(new Event('chil-loggedout')); }
+      else if (/UNAUTHENTICATED/.test(c)) { var ua = auth(); if (ua) { ua.exp = 0; put(AK(), ua); } setStatus('Trying again'); }
       else if (SK && /PERMISSION_DENIED/.test(c)) {
         setStatus('Not allowed');
         Cloud.myGrants().then(function (gs) { SK.apply(gs); if (SK.blocked() && A.skBlocked) A.skBlocked(); }, function () { /* ignore */ });
@@ -469,10 +473,10 @@
   };
   A.V.more.mount = function (root) {
     origMount(root);
-    var a = U.$('#cl-in', root); if (a) a.onclick = function () { authSheet('in'); };
-    a = U.$('#cl-up', root); if (a) a.onclick = function () { authSheet('up'); };
+    var a = U.$('#cl-in', root); if (a) a.onclick = function () { A.loginGate(false); };
+    a = U.$('#cl-up', root); if (a) a.onclick = function () { A.loginGate(true); };
     a = U.$('#cl-now', root); if (a) a.onclick = function () { Cloud.sync(true).then(function () { if (A.st.tab === 'more') A.refresh(); }); };
-    a = U.$('#cl-out', root); if (a) a.onclick = function () { A.confirm('Log out?', 'Your records stay on this phone. They just stop syncing until you log in again.', 'Log out', function () { Cloud.signOut(); A.refresh(); }); };
+    a = U.$('#cl-out', root); if (a) a.onclick = function () { A.confirm('Log out?', 'Your records stay on this phone. They just stop syncing until you log in again.', 'Log out', function () { Cloud.signOut(); location.reload(); }); };
   };
 
   // sync at start, when the app comes back, and when the internet returns

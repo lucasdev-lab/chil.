@@ -266,6 +266,7 @@
   }
   function jobsHtml() {
     var r = role(), p = JB.prof, h = '';
+    if (st.err === 'login' || !ok()) return '<div class="empty"><b>Log in to see Jobs</b>Your cloud login has ended or was never made. Records on this phone are safe.<div class="gap"></div><button class="btn" id="jb-login">Log in</button></div>';
     if (st.err) h += '<p class="err">' + U.esc(st.err) + '</p>';
     if (!p) return h + '<div class="dots"><i></i><i></i><i></i></div>';
     h += '<div class="card"><b>' + U.esc(p.name) + '</b> <span class="pill">' + roleName(p.role) + '</span><br>' + (p.rN ? stars(score(p)) + ' ' + score(p).toFixed(1) + ' from ' + p.rN + (p.rN === 1 ? ' rating' : ' ratings') : '<small class="mute">No ratings yet. They come from the monthly ratings.</small>') + '</div>';
@@ -412,6 +413,7 @@
       U.$$('[data-apps]', root).forEach(function (b) { b.onclick = function () { appsSheet(b.getAttribute('data-apps')); }; });
       U.$$('[data-jdel]', root).forEach(function (b) { b.onclick = function () { A.confirm('Delete this job post?', '', 'Delete', function () { Cloud.db.del('jobs/' + b.getAttribute('data-jdel')).then(loadJobs); }, true); }; });
       var pe = U.$('[data-prof]', root); if (pe) pe.onclick = profEdit;
+      var jl = U.$('#jb-login', root); if (jl) jl.onclick = function () { A.go('more'); };
       if (!st.loaded) { st.loaded = true; if (st.tab === 'jobs') loadJobs(); else loadFeed(); }
     }
   };
@@ -526,13 +528,13 @@
     var cfg = autoCfg();
     A.screen('', '<div class="pad"><button class="btn ghost" data-x="back">‹ Back</button><h2>Admin</h2><p class="hint">Only you see this. You see reports and Socials only. Nobody\'s business records, money or stock are visible here.</p>' +
       '<label class="chk"><input type="checkbox" id="ad-auto"' + (cfg.on ? ' checked' : '') + '> Send a warning automatically when I remove a post</label><textarea class="in" id="ad-msg" style="min-height:60px">' + U.esc(cfg.msg) + '</textarea>' +
-      '<div class="seg" style="margin-top:10px"><button data-at="rep" class="on">Reports</button><button data-at="sus">Suspended</button></div><div id="ad-body"><div class="dots"><i></i><i></i><i></i></div></div></div>', function (root) {
+      '<div class="seg" style="margin-top:10px"><button data-at="rep" class="on">Reports</button><button data-at="sus">Suspended</button><button data-at="ppl">People</button></div><div id="ad-body"><div class="dots"><i></i><i></i><i></i></div></div></div>', function (root) {
       U.$('[data-x=back]', root).onclick = A.clearScreen;
       var tab = 'rep';
       function saveCfg() { jset(AUTO, { on: U.$('#ad-auto', root).checked, msg: U.$('#ad-msg', root).value.trim() || TPL[0] }); }
       U.$('#ad-auto', root).onchange = saveCfg; U.$('#ad-msg', root).onchange = saveCfg;
       U.$$('[data-at]', root).forEach(function (b) { b.onclick = function () { tab = b.getAttribute('data-at'); U.$$('[data-at]', root).forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); }; });
-      function draw() { tab === 'rep' ? drawReports() : drawSus(); }
+      function draw() { tab === 'rep' ? drawReports() : tab === 'ppl' ? drawPeople() : drawSus(); }
       function drawReports() {
         var box = U.$('#ad-body', root);
         Cloud.db.query(null, 'reports', [], ['at', true], 80).then(function (rs) {
@@ -552,6 +554,35 @@
           U.$$('[data-wn]', box).forEach(function (b) { b.onclick = function () { warnSheet(by(b.getAttribute('data-wn')), drawReports); }; });
           U.$$('[data-sp]', box).forEach(function (b) { b.onclick = function () { suspendSheet(by(b.getAttribute('data-sp')), drawReports); }; });
         }, function (e) { box.innerHTML = '<p class="err">' + U.esc(errText(e)) + '</p>'; });
+      }
+
+      function drawPeople() {
+        var box = U.$('#ad-body', root);
+        box.innerHTML = '<div class="dots"><i></i><i></i><i></i></div>';
+        Promise.all([Cloud.db.query(null, 'members', [], null, 500), Cloud.db.query(null, 'referrals', [], null, 1000).then(function (r) { return r; }, function () { return null; })]).then(function (res) {
+          var ms = res[0], refs = res[1], cnt = {};
+          if (refs) refs.forEach(function (r) { cnt[r.code] = (cnt[r.code] || 0) + 1; });
+          ms.forEach(function (m) { var c = refs ? (cnt[String(m.id).slice(0, 8)] || 0) * 100 : (+m.tok || 0); m.t = c; });
+          ms.sort(function (a, b) { return b.t - a.t || (b.joined || 0) - (a.joined || 0); });
+          var total = ms.reduce(function (n, m) { return n + m.t; }, 0), q = '';
+          function dt(x) { return x ? new Date(x).toDateString().slice(4) : ''; }
+          function rowsHtml() {
+            var l = ms.filter(function (m) { return !q || (String(m.name || '') + ' ' + String(m.email || '') + ' ' + String(m.payout || '')).toLowerCase().indexOf(q) >= 0; });
+            return l.length ? l.map(function (m) {
+              return '<div class="list-item"><div class="grow"><b>' + U.esc(m.name || '?') + '</b> <span class="pill">' + U.esc(m.space || '') + '</span><small>' + U.esc(m.email || '') + '</small><small>Joined ' + dt(m.joined) + (m.plan ? ' · ' + U.esc(m.plan) : '') + '</small><small>' + (m.payout ? 'Pay to <b>+' + U.esc(m.payout) + '</b>' : 'No payout number') + '</small></div><div class="right"><b class="num">' + m.t.toLocaleString() + '</b><small>tokens</small>' + (m.payout ? '<br><button class="btn small ghost" data-cp="' + U.esc(m.payout) + '">Copy no.</button>' : '') + '</div></div>';
+            }).join('') : '<p class="hint">Nobody found.</p>';
+          }
+          box.innerHTML = '<p class="hint">' + ms.length + ' people · ' + total.toLocaleString() + ' tokens given out' + (refs ? '' : ' (token counts are from each phone, last time it opened)') + '. People appear here after they open the new Chil while logged in.</p>' +
+            '<div class="row" style="gap:6px"><input class="in grow" id="pp-q" type="search" placeholder="Search name, email or number"><button class="btn small ghost" id="pp-x">Excel</button></div><div id="pp-l">' + rowsHtml() + '</div>';
+          function bindL() { U.$$('[data-cp]', box).forEach(function (b) { b.onclick = function () { var n = b.getAttribute('data-cp'); try { navigator.clipboard.writeText(n); U.toast('Number copied'); } catch (e) { U.toast('+' + n, 4000); } }; }); }
+          bindL();
+          U.$('#pp-q', box).oninput = function () { q = this.value.trim().toLowerCase(); U.$('#pp-l', box).innerHTML = rowsHtml(); bindL(); };
+          U.$('#pp-x', box).onclick = function () {
+            var rows = [['Name', 'Email', 'Joined', 'Space', 'Plan', 'Tokens', 'Payout number']];
+            ms.forEach(function (m) { rows.push([m.name || '', m.email || '', m.joined ? { d: new Date(m.joined).toISOString().slice(0, 10) } : '', m.space || '', m.plan || '', m.t, m.payout || '']); });
+            C.Export.shareFile('Chil-people.xlsx', C.Xlsx.build([{ name: 'People', cols: [22, 30, 14, 14, 14, 10, 16], rows: rows }]), C.Xlsx.MIME).then(function (r) { if (r === 'downloaded') U.toast('File downloaded'); });
+          };
+        }, function (e) { box.innerHTML = '<p class="err">' + U.esc(errText(e)) + '</p><p class="hint">If it says permission denied, paste the new Firebase rules (Chil-Firestore-Rules-members.txt) and publish them.</p>'; });
       }
       function drawSus() {
         var box = U.$('#ad-body', root);
@@ -577,6 +608,30 @@
       };
     });
   }
+
+  /* ---------- Members: each logged-in person keeps one small record so the seller can see who joined, tokens and a payout number ---------- */
+  var MB = 'chil.member';
+  A.payoutNorm = function (v) {
+    var d = String(v || '').replace(/\D/g, '');
+    if (/^0[17]\d{8}$/.test(d)) d = '254' + d.slice(1); else if (/^[17]\d{8}$/.test(d)) d = '254' + d;
+    return /^254[17]\d{8}$/.test(d) ? d : '';
+  };
+  A.payoutGet = function () { try { return localStorage.getItem('chil.payout') || ''; } catch (e) { return ''; } };
+  A.payoutSave = function (n) { try { if (n) localStorage.setItem('chil.payout', n); else localStorage.removeItem('chil.payout'); } catch (e) { /* ignore */ } return A.syncMember(true); };
+  A.syncMember = function (force) {
+    if (!ok()) return Promise.resolve();
+    var u = me(); if (!u || !u.uid) return Promise.resolve();
+    var m = jget(MB, {}), now = Date.now();
+    if (m.uid !== u.uid) m = { uid: u.uid, first: now, at: 0 };
+    if (!force && now - (m.at || 0) < 6 * 3600000) return Promise.resolve();
+    return Cloud.refClaims().then(function (rows) { return rows.length * 100; }, function () { return null; }).then(function (tok) {
+      var info = (C.Act && C.Act.info) || {}, o = { name: myName(), email: String(u.email || '').toLowerCase(), joined: m.first, space: roleName(role()), plan: String(info.type || '') + (info.tier ? ' ' + info.tier : ''), payout: A.payoutGet(), v: String((window.CHIL_CONFIG || {}).VERSION || ''), seen: now };
+      if (tok != null) o.tok = tok;
+      return Cloud.db.patch('members/' + u.uid, o).then(function () { m.at = now; jset(MB, m); });
+    }).catch(function () { /* try again later */ });
+  };
+  setTimeout(function () { A.syncMember(false); }, 9000);
+  setInterval(function () { if (!document.hidden) A.syncMember(false); }, 3600000);
 
   /* boot: look for hiring requests, warnings and rating reminders now and every few minutes */
   setTimeout(function () { Soc.poll(true); }, 4000);

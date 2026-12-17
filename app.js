@@ -63,6 +63,7 @@
         var SK = C.SK; if (SK && SK.align) { try { SK.align(); } catch (e) { /* ignore */ } }
         if (SK && SK.active()) { if (SK.blocked()) A.skBlocked(); else if (SK.status() !== 'ok') A.skWaiting(); else start(); return; }
         if (SK && SK.needRole()) { A.roleScreen(ownerPath); return; }
+        try { if (C.Cloud && C.Cloud.signedIn() && localStorage.getItem('chil.keep') === '0' && !sessionStorage.getItem('chil.sess') && !(SK && (SK.space() === 'shopkeeper' || SK.active()))) C.Cloud.signOut(); } catch (e) { /* ignore */ }
         if (C.Cloud && C.Cloud.enabled() && !C.Cloud.signedIn() && !(SK && SK.space() === 'shopkeeper')) { A.loginGate(); return; }
         ownerPath();
       }
