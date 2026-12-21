@@ -199,20 +199,20 @@
   var PERS_CATS = ['Food', 'Transport', 'Airtime', 'Home & rent', 'School', 'Health', 'Other'];
   function confirmSheet(rs) {
     var many = Array.isArray(rs), list = many ? rs : [rs], r = list[0], inn = r.dir === 'in', always = false;
-    var rule = S.D.rules['conf|' + r.dir + '|' + U.key(r.name)];
+    var rule = O.ruleFind('conf|' + r.dir + '|', r);
     var opts = inn ? [['sale', 'A sale', 'A customer paid me'], ['debt', 'Paid an old debt', 'Credit they owed me'], ['capital', 'I put it in the business', 'My own money brought in'], ['own', 'My own money', 'Moving between my accounts'], ['other', 'Something else', 'Loan, gift, other'], ['notbiz', 'Not business', 'Hidden from all records']]
       : [['expense', 'A business cost', 'Rent, transport, wages…'], ['stock', 'Stock I bought', 'Already in my stock list'], ['home', 'Personal spending', 'Food, transport, home…'], ['savings', 'Savings', 'Money I set aside'], ['own', 'My own money', 'Moving between my accounts'], ['notbiz', 'Not business', 'Hidden from all records']];
     var guess = rule && rule.conf; if (!guess && !inn && !many && S.D.ops.moves.some(function (m) { return m.type === 'in' && m.paid === 'mpesa' && m.date === r.date && Math.abs(m.cost - r.amount) < 1; })) guess = 'stock';
     var head = many ? list.length + ' payments' : U.esc(r.name), sub = many ? (inn ? 'All received' : 'All sent') + ' · KSh ' + U.money2(list.reduce(function (t, x) { return t + x.amount; }, 0)) : (inn ? 'Received' : 'Sent') + ' KSh ' + U.money2(r.amount) + ' · ' + U.fmtDay(r.date) + ' ' + U.time12(r.time);
     A.sheet('<h2>' + head + '</h2><p class="mute">' + sub + '</p>' +
-      (many ? '' : '<label class="always"><input type="checkbox" id="al"> <span>Always do this for <b>' + U.esc(r.name) + '</b> from now on</span></label>') +
+      '<label class="always"><input type="checkbox" id="al" checked> <span>' + (many ? 'Remember these people for next time' : 'Remember <b>' + U.esc(r.name) + '</b> for next time') + '</span></label>' +
       '<label class="f">' + (inn ? 'What was this?' : 'What was this for?') + '</label>' +
       '<div class="picks">' + opts.map(function (o) { return '<button class="pick' + (guess === o[0] ? ' on' : '') + '" data-o="' + o[0] + '"><b>' + o[1] + '</b><small>' + o[2] + '</small></button>'; }).join('') + '</div>' +
       '<div id="cats" class="hide"><label class="f" id="cats-l">Category</label><div class="chips" id="cats-c"></div><div class="row" style="margin-top:8px"><input class="in grow" id="cats-x" placeholder="Or type your own"><button class="btn small" id="cats-u">Use</button></div></div>',
       function (b) {
         var cur = null;
         function done(conf, tag, shop) {
-          always = !!(U.$('#al', b) && U.$('#al', b).checked) || always;
+          always = !!(U.$('#al', b) && U.$('#al', b).checked);
           var shops = S.profiles().list.filter(function (p) { return p.type === 'business'; });
           if (shop === undefined && conf !== 'notbiz' && conf !== 'own' && shops.length > 1) {
             b.innerHTML = '<h2>Which shop?</h2>' + shops.map(function (s2) { return '<button class="menu-it" data-sh="' + s2.id + '"><span class="grow"><b>' + U.esc(s2.name) + '</b></span><span class="chev">›</span></button>'; }).join('');
@@ -221,18 +221,20 @@
           }
           if (shop && shop !== S.profiles().active) {
             var moved = list.map(function (x) { var rec = JSON.parse(JSON.stringify(x)); delete rec.conf; return rec; });
-            S.peek(shop, function () { moved.forEach(function (rec) { S.D.tx.push(rec); O.confirm(rec, conf, tag, true); }); S.commit('tx', 'rules', 'debts'); });
+            S.peek(shop, function () { moved.forEach(function (rec) { S.D.tx.push(rec); O.confirm(rec, conf, tag, true); }); if (always) O.learn(moved, conf, tag); S.commit('tx', 'rules', 'debts'); });
             var goneSet = new Set(list); S.D.tx = S.D.tx.filter(function (y) { return !goneSet.has(y); });
             S.commit('tx'); A.closeSheet(); A.shell(); A.refresh(); U.toast('Saved to ' + (shops.filter(function (q) { return q.id === shop; })[0] || {}).name); return;
           }
           list.forEach(function (x) { O.confirm(x, conf, tag, true); });
-          var extra = 0;
-          if (!many && conf !== 'own') {
-            S.D.rules['conf|' + r.dir + '|' + U.key(r.name)] = { conf: conf, tag: tag || null, auto: always }; S.commit('rules');
-            if (always) S.D.tx.slice().forEach(function (x) { if (x !== r && x.dir === r.dir && U.key(x.name) === U.key(r.name) && O.needsConfirm(x)) { O.confirm(x, conf, tag, true); extra++; } });
+          var extra = 0, learned = 0;
+          if (conf !== 'own') {
+            if (always) {
+              learned = O.learn(list, conf, tag);
+              if (!many) S.D.tx.slice().forEach(function (x) { if (x !== r && x.dir === r.dir && (U.key(x.name) === U.key(r.name) || O.pkey(x.name) === O.pkey(r.name)) && O.needsConfirm(x)) { O.confirm(x, conf, tag, true); extra++; } });
+            } else if (!many) { delete S.D.rules['conf|' + r.dir + '|' + U.key(r.name)]; }
           }
           S.commit('tx', 'rules', 'debts');
-          A.closeSheet(); A.shell(); A.refresh(); U.toast(many ? list.length + ' payments classified' : extra ? 'Saved. ' + extra + ' more from ' + r.name + ' done too.' : always ? 'Saved. Every new one from ' + r.name + ' will be done for you.' : 'Saved', 3500);
+          A.closeSheet(); A.shell(); A.refresh(); U.toast(many ? list.length + ' payments classified' + (learned ? '. ' + learned + ' people remembered' : '') : extra ? 'Saved. ' + extra + ' more from ' + r.name + ' done too.' : always ? 'Saved. Every new one from ' + r.name + ' will be done for you.' : 'Saved. Chil will ask again next time.', 3500);
         }
         U.$$('[data-o]', b).forEach(function (x) {
           x.onclick = function () {
@@ -304,10 +306,28 @@
   var origApply = A.applyRules;
   A.applyRules = function (list) {
     var n = origApply ? origApply.apply(this, arguments) : 0;
-    var n0 = n; list.forEach(function (r) { if (O.needsConfirm(r)) { var ru = O.autoRule(r); if (ru) { O.confirm(r, ru.conf, ru.tag, true); n++; } } });
+    var n0 = n; list.forEach(function (r) {
+      if (!O.needsConfirm(r)) return;
+      var ru = O.autoRule(r);
+      if (ru) { O.confirm(r, ru.conf, ru.tag, true); n++; return; }
+      var tr = A.has && A.has('business') ? O.ruleFind(r.dir + '|', r) : null, cf = tr && tr.bucket && tr.tag ? O.confOf({ dir: r.dir, bucket: tr.bucket, tag: tr.tag }) : null;
+      if (cf) { O.confirm(r, cf, tr.tag, true); n++; }
+    });
     if (n > n0) S.commit('tx', 'rules', 'debts');
     return n;
   };
+
+  /* People you asked Chil to remember are done for you, also the ones already waiting. */
+  A.sweepRules = function () {
+    try {
+      var rows = S.D.tx.filter(function (r) { return O.needsConfirm(r); });
+      if (!rows.length) return 0;
+      var n = A.applyRules(rows);
+      if (n) { A.shell(); A.refresh(); U.toast(n + ' waiting payment' + (n > 1 ? 's' : '') + ' done by people you asked Chil to remember', 3500); }
+      return n;
+    } catch (e) { return 0; }
+  };
+  setTimeout(A.sweepRules, 4000);
 
   /* ---------- Today: everything entered ---------- */
   A.V.today = {
@@ -380,8 +400,8 @@
   var HB = ['#6A3FC0', '#2F6FDE', '#0E8A9B', '#C24E00', '#9A5B00'];
   function repOver(key) {
     var m = O.month(key), p = O.month(O.prevMonth(key)), h = '';
-    h += '<div><div class="k">Net profit · ' + U.monthLabel(key) + '</div><div class="big' + (m.profit < 0 ? ' neg' : '') + '">KSh ' + K(m.profit) + '</div>' + (p.sales || p.profit ? '<div class="coach' + (m.profit < p.profit ? ' down' : '') + '">' + arrow(m.profit - p.profit) + (m.profit >= p.profit ? ' more' : ' less') + ' than ' + U.MONTHS[+O.prevMonth(key).split('-')[1] - 1] + '</div>' : '') + '</div>';
-    h += '<div class="two2"><div class="card"><div class="k">Sales</div><div class="n">' + K(m.sales) + '</div><div class="k up">' + chg(m.sales, p.sales) + '</div></div><div class="card"><div class="k">Gross profit</div><div class="n">' + K(m.gross) + '</div><div class="k up">' + chg(m.gross, p.gross) + '</div></div></div>';
+    h += '<div><div class="k">Net profit · ' + U.monthLabel(key) + '</div><div class="big' + (m.profit < 0 ? ' neg' : '') + '">KSh ' + why('profit', O.monthRange(key)[0], O.monthRange(key)[1], U.monthLabel(key), K(m.profit)) + '</div>' + (p.sales || p.profit ? '<div class="coach' + (m.profit < p.profit ? ' down' : '') + '">' + arrow(m.profit - p.profit) + (m.profit >= p.profit ? ' more' : ' less') + ' than ' + U.MONTHS[+O.prevMonth(key).split('-')[1] - 1] + '</div>' : '') + '</div>';
+    h += '<div class="two2"><div class="card"><div class="k">Sales</div><div class="n">' + why('sales', O.monthRange(key)[0], O.monthRange(key)[1], U.monthLabel(key), K(m.sales)) + '</div><div class="k up">' + chg(m.sales, p.sales) + '</div></div><div class="card"><div class="k">Gross profit</div><div class="n">' + why('gross', O.monthRange(key)[0], O.monthRange(key)[1], U.monthLabel(key), K(m.gross)) + '</div><div class="k up">' + chg(m.gross, p.gross) + '</div></div></div>';
     h += '<div class="card"><div class="ct">Sales each week</div>' + lineChart(weeks(key), weeks(O.prevMonth(key))) + '<div class="leg"><span><i style="background:#1F9D55"></i>This month</span><span><i style="background:#9AA3B2"></i>Last month</span></div></div>';
     h += '<div class="card"><div class="ct">Net profit, last 6 months</div>' + bars6(key) + '</div>';
     var cats = Object.keys(m.cats).sort(function (a, b) { return m.cats[b] - m.cats[a]; }).slice(0, 4), cm = cats.length ? m.cats[cats[0]] : 1;
@@ -416,10 +436,13 @@
     var h = '<div class="seg small"><button data-g="day" class="' + (g === 'day' ? 'on' : '') + '">Days</button><button data-g="month" class="' + (g === 'month' ? 'on' : '') + '">Months</button><button data-g="year" class="' + (g === 'year' ? 'on' : '') + '">Years</button></div>';
     var T = cmpTable(g), rows = T.rows;
     if (rows.length) {
-      var cur = rows[0], pre = rows[1] || { lab: 'nothing before', r: O.range('0000-01-01', '0000-01-02') }, lab = [cur.lab, pre.lab], m1 = cur.r, p1 = pre.r;
-      var rr = [['Sales', m1.sales, p1.sales], ['Cost of goods sold', m1.cogs, p1.cogs], ['Gross profit', m1.gross, p1.gross], ['Running costs', m1.exp, p1.exp], ['Stock lost', m1.loss, p1.loss], ['Net profit', m1.profit, p1.profit]];
+      st.cmpP = st.cmpP || {};
+      var cp = st.cmpP[g]; if (!cp) { cp = st.cmpP[g] = [pKey(g, rows[0].a), rows[1] ? pKey(g, rows[1].a) : pKey(g, rows[0].a)]; }
+      var ra = pRange(g, cp[0]), rb = pRange(g, cp[1]), m1 = O.range(ra[0], ra[1]), p1 = O.range(rb[0], rb[1]), lab = [pLab(g, cp[0]), pLab(g, cp[1])];
+      h += '<div class="card"><div class="ct">Choose what to compare</div><div class="row" style="gap:8px;align-items:flex-end"><div class="grow"><label class="f">First</label>' + pInput(g, 'cp-a', cp[0]) + '</div><div class="grow"><label class="f">Against</label>' + pInput(g, 'cp-b', cp[1]) + '</div></div><button class="btn small ghost" id="cp-sw" style="margin-top:8px">Swap them</button></div>';
+      var rr = [['Sales', m1.sales, p1.sales, 'sales'], ['Cost of goods sold', m1.cogs, p1.cogs, 'cogs'], ['Gross profit', m1.gross, p1.gross, 'gross'], ['Running costs', m1.exp, p1.exp, 'exp'], ['Stock lost', m1.loss, p1.loss, 'loss'], ['Net profit', m1.profit, p1.profit, 'profit']];
       h += '<div class="card"><div class="ct">' + lab[0] + ' against ' + lab[1] + '</div><table class="cmp"><tr><th></th><th>' + String(lab[0]).slice(0, 11) + '</th><th>' + String(lab[1]).slice(0, 11) + '</th><th></th></tr>' +
-        rr.map(function (r) { var up = r[1] - r[2], good = (r[0] === 'Cost of goods sold' || r[0] === 'Running costs' || r[0] === 'Stock lost') ? up <= 0 : up >= 0; return '<tr><td>' + r[0] + '</td><td><b>' + K(r[1]) + '</b></td><td>' + K(r[2]) + '</td><td class="' + (up === 0 ? '' : good ? 'up' : 'dn') + '">' + (chg(r[1], r[2]) || '–') + '</td></tr>'; }).join('') + '</table></div>';
+        rr.map(function (r) { var up = r[1] - r[2], good = (r[0] === 'Cost of goods sold' || r[0] === 'Running costs' || r[0] === 'Stock lost') ? up <= 0 : up >= 0; return '<tr><td>' + r[0] + '</td><td>' + why(r[3], ra[0], ra[1], lab[0], K(r[1])) + '</td><td>' + why(r[3], rb[0], rb[1], lab[1], K(r[2])) + '</td><td class="' + (up === 0 ? '' : good ? 'up' : 'dn') + '">' + (chg(r[1], r[2]) || '–') + '</td></tr>'; }).join('') + '</table><p class="hint">Tap any figure to see the records behind it.</p></div>';
       if (rows.length > 1) {
       var best = rows.slice().sort(function (a, b) { return b.r.profit - a.r.profit; })[0], worst = rows.slice().sort(function (a, b) { return a.r.profit - b.r.profit; })[0];
       h += '<div class="two2"><div class="card"><div class="k">Best ' + g + '</div><div class="n up">' + best.lab + '</div><div class="k">KSh ' + K(best.r.profit) + ' profit</div></div><div class="card"><div class="k">Weakest ' + g + '</div><div class="n">' + worst.lab + '</div><div class="k">KSh ' + K(worst.r.profit) + ' profit</div></div></div>';
@@ -429,7 +452,7 @@
     if (!rows.length) return h + '<p class="mute">Nothing entered yet.</p></div>';
     h += '<div class="row" style="margin-bottom:8px"><button class="btn small ghost grow" data-cx="pdf">Download PDF</button><button class="btn small ghost grow" data-cx="xls">Download Excel</button></div>';
     h += '<div class="tw"><table class="cmp big"><tr><th>' + W + '</th><th>Sales</th><th>Gross profit</th><th>Expenses</th><th>Net profit</th></tr>' +
-      rows.map(function (p) { return '<tr><td>' + p.lab + '</td><td>' + K(p.r.sales) + '</td><td>' + K(p.r.gross) + '</td><td>' + K(p.r.exp) + '</td><td class="' + (p.r.profit < 0 ? 'dn' : 'up') + '"><b>' + K(p.r.profit) + '</b></td></tr>'; }).join('') +
+      rows.map(function (p) { return '<tr><td>' + p.lab + '</td><td>' + why('sales', p.a, p.b, p.lab, K(p.r.sales)) + '</td><td>' + why('gross', p.a, p.b, p.lab, K(p.r.gross)) + '</td><td>' + why('exp', p.a, p.b, p.lab, K(p.r.exp)) + '</td><td class="' + (p.r.profit < 0 ? 'dn' : 'up') + '">' + why('profit', p.a, p.b, p.lab, K(p.r.profit)) + '</td></tr>'; }).join('') +
       '<tr class="totr"><td><b>Total</b></td><td><b>' + K(T.tot.sales) + '</b></td><td><b>' + K(T.tot.gross) + '</b></td><td><b>' + K(T.tot.exp) + '</b></td><td class="' + (T.tot.profit < 0 ? 'dn' : 'up') + '"><b>' + K(T.tot.profit) + '</b></td></tr></table></div></div>';
     return h;
   }
@@ -451,32 +474,143 @@
   function repBalance() {
     var cash = O.cashNow(), mp = O.mpesaBal() || 0, sh = O.shwariBal() || 0, po = O.pochiBal() || 0, bk = O.bankBal() || 0, sv = O.stockValue(), dr = O.owedToMe(), cr = O.iOwe(), a = O.all();
     var assets = U.round2(cash + mp + sh + po + bk + sv + dr), eq = U.round2(a.capital + a.profit - a.home), other = U.round2(assets - cr - eq);
-    function row(l, b, c, cls) { return '<div class="brow"><span>' + (c ? '<span class="dot" style="background:' + c + '"></span>' : '') + l + '</span><b class="' + (cls || '') + '">' + K(b) + '</b></div>'; }
+    function row(l, b, c, cls, kind) { return '<div class="brow"' + (kind ? ' data-bw="' + kind + '" style="cursor:pointer"' : '') + '><span>' + (c ? '<span class="dot" style="background:' + c + '"></span>' : '') + l + '</span><b class="' + (cls || '') + '">' + K(b) + '</b></div>'; }
     var h = '<div><div class="k">What the business owns · today</div><div class="big">KSh ' + K(assets) + '</div></div>';
     h += '<div class="card"><div class="ct">Sales since you started</div>' + row('Cash sales', a.cashSales, '#13794A') + row('M-Pesa sales', a.phoneSales, '#0B7285') + row('Credit sales', a.creditSales, '#6A3FC0') + row('All sales', a.sales, null, 'up') + '</div>';
-    h += '<div class="card"><div class="ct">What the business has</div>' + row('Cash in hand', cash, '#13794A') + row('M-Pesa', mp, '#0B7285') + (sh ? row('M-Shwari', sh, '#6A3FC0') : '') + (po ? row('Pochi', po, '#C24E00') : '') + row('Bank', bk, '#2457C5') + row('Stock', sv, '#9A5B00') + row('Customers owe you', dr, '#6A3FC0') + row('Everything it has', assets, null, 'up') + '</div>';
-    h += '<div class="card"><div class="ct">What it owes</div>' + row('You owe suppliers and others', cr, '#C0392B') + '</div>';
-    h += '<div class="card"><div class="ct">What is yours</div>' + row('Money you brought in', a.capital, '#13794A') + row('Profit the business made', a.profit, '#13794A') + row('Money you took out', -a.home, '#C24E00') + row('Not yet explained', other, '#9A5B00') + row('Yours in total', U.round2(assets - cr), null, 'up') +
+    h += '<div class="card"><div class="ct">What the business has</div>' + row('Cash in hand', cash, '#13794A', '', 'cash') + row('M-Pesa', mp, '#0B7285', '', 'mp') + (sh ? row('M-Shwari', sh, '#6A3FC0') : '') + (po ? row('Pochi', po, '#C24E00') : '') + row('Bank', bk, '#2457C5', '', 'bank') + row('Stock', sv, '#9A5B00', '', 'stock') + row('Customers owe you', dr, '#6A3FC0', '', 'owed') + row('Everything it has', assets, null, 'up') + '</div>';
+    h += sellCard(sv);
+    h += '<div class="card"><div class="ct">What it owes</div>' + row('You owe suppliers and others', cr, '#C0392B', '', 'owe') + '</div>';
+    h += '<div class="card"><div class="ct">What is yours</div>' + row('Money you brought in', a.capital, '#13794A', '', 'capital') + row('Profit the business made', a.profit, '#13794A', '', 'profit') + row('Money you took out', -a.home, '#C24E00', '', 'home') + row('Not yet explained', other, '#9A5B00') + row('Yours in total', U.round2(assets - cr), null, 'up') +
       '<div class="say">' + (Math.abs(other) > 1 ? 'The "not yet explained" line is money Chil has not been told about, such as what you started with. Enter it as My own money (the + button) or in To confirm to bring it to zero.' : 'Everything adds up.') + '</div></div>';
     return h;
   }
+
+  /* ---------- what the stock can sell for ---------- */
+  function sellCfg() {
+    var c = S.D.settings;
+    if (!(c.sellF > 0)) c.sellF = 1.5;
+    if (!Array.isArray(c.sellPre) || !c.sellPre.length) c.sellPre = [1.5, 2, 2.3, 2.7];
+    return c;
+  }
+  function fx(n) { return String(+(+n).toFixed(2)); }
+  function sellCard(sv) {
+    var c = sellCfg(), f = +c.sellF, val = U.round2(sv * f), gain = U.round2(val - sv), pc = sv ? Math.round((f - 1) * 100) : 0, mg = f ? Math.round((f - 1) / f * 100) : 0;
+    var items = S.D.ops.items.filter(function (i) { return i.qty > 0; });
+    var h = '<div class="card"><div class="ct">If you sell all your stock</div><p class="mute" style="margin:0 0 8px">Pick how much you add on top of what you paid. Chil shows what the stock would sell for.</p>' +
+      '<div class="chips" id="sf-chips">' + c.sellPre.map(function (x) { return '<button class="chip' + (+x === f ? ' on' : '') + '" data-sf="' + x + '">× ' + fx(x) + (st.sfEdit ? ' <i data-sfx="' + x + '" style="font-style:normal;margin-left:4px">✕</i>' : '') + '</button>'; }).join('') + '<button class="chip" id="sf-edit">' + (st.sfEdit ? 'Done' : 'Edit') + '</button></div>' +
+      '<div class="row" style="margin-top:8px"><span class="mute" style="align-self:center">× </span><input class="in grow" id="sf-in" type="text" inputmode="decimal" value="' + fx(f) + '" maxlength="6"><button class="btn small" id="sf-use">Use</button><button class="btn small ghost" id="sf-add">Save as button</button></div><div class="err" id="sf-err"></div>' +
+      '<div class="brow" style="margin-top:6px"><span>Stock at what you paid</span><b>' + K(sv) + '</b></div>' +
+      '<div class="brow"><span>Can sell for (× ' + fx(f) + ')</span><b class="up">' + K(val) + '</b></div>' +
+      '<div class="brow"><span>Profit if all sold</span><b class="' + (gain < 0 ? 'dn' : 'up') + '">' + K(gain) + '</b></div>' +
+      '<div class="brow"><span>Added on top of cost · margin</span><b>' + pc + '% · ' + mg + '%</b></div>';
+    if (items.length) h += '<details class="mrow" style="margin-top:8px"><summary><span class="mn" style="width:auto;flex:1">Each item</span><em>▾</em></summary><div class="mdet">' + items.slice().sort(function (x, y) { return y.qty * y.avg - x.qty * x.avg; }).map(function (i) { return '<div class="brow"><span>' + U.esc(i.name) + '<small class="mute" style="display:block">' + i.qty + ' × bought at ' + K(i.avg) + ' → sell at ' + K(i.avg * f) + '</small></span><b>' + K(i.qty * i.avg * f) + '</b></div>'; }).join('') + '</div></details>';
+    return h + '<p class="hint">Not counted in "Everything it has", which already holds the stock at cost.</p></div>';
+  }
+  function wireSell(root) {
+    var c = sellCfg();
+    function set(v) { v = parseFloat(String(v).replace(',', '.')); var e = U.$('#sf-err', root); if (!(v >= 0.1 && v <= 50)) { if (e) e.textContent = 'Type a number from 0.1 to 50, for example 1.8'; return false; } c.sellF = +v.toFixed(3); S.commit('settings'); A.refresh(); return true; }
+    U.$$('[data-sf]', root).forEach(function (b) { b.onclick = function (e) { var x = e.target.getAttribute && e.target.getAttribute('data-sfx'); if (x != null) { c.sellPre = c.sellPre.filter(function (y) { return +y !== +x; }); if (!c.sellPre.length) c.sellPre = [1.5]; S.commit('settings'); A.refresh(); return; } set(b.getAttribute('data-sf')); }; });
+    var ed = U.$('#sf-edit', root); if (ed) ed.onclick = function () { st.sfEdit = !st.sfEdit; A.refresh(); };
+    var us = U.$('#sf-use', root); if (us) us.onclick = function () { set(U.$('#sf-in', root).value); };
+    var ad = U.$('#sf-add', root); if (ad) ad.onclick = function () { var v = parseFloat(String(U.$('#sf-in', root).value).replace(',', '.')); if (!(v >= 0.1 && v <= 50)) { U.$('#sf-err', root).textContent = 'Type a number from 0.1 to 50, for example 1.8'; return; } v = +v.toFixed(3); if (c.sellPre.indexOf(v) < 0 && c.sellPre.length < 8) c.sellPre.push(v); c.sellPre.sort(function (x, y) { return x - y; }); c.sellF = v; S.commit('settings'); A.refresh(); U.toast('Saved as a button', 2000); };
+  }
+
   function det(label, total, inner, cls) { return '<details class="mrow"><summary><span class="mn" style="width:auto;flex:1">' + label + '</span><b class="' + (cls || '') + '" style="width:auto">' + total + '</b><em>▾</em></summary><div class="mdet">' + inner + '</div></details>'; }
   function brows(map) { var ks = Object.keys(map).sort(function (a, b) { return map[b] - map[a]; }); return ks.length ? ks.map(function (k) { return '<div class="brow"><span>' + U.esc(k) + '</span><b>' + K(map[k]) + '</b></div>'; }).join('') : '<p class="mute">Nothing yet.</p>'; }
   function repBooks(key) {
-    var r = O.monthRange(key), m = O.month(key), inR = function (d) { return d >= r[0] && d <= r[1]; };
+    var g = st.bkg || 'month', kd = st.bkd || U.todayISO(), km = st.bkm || key, ky = st.bky || key.slice(0, 4);
+    var bk = g === 'day' ? kd : g === 'month' ? km : ky, r = pRange(g, bk), m = O.range(r[0], r[1]), inR = function (d) { return d >= r[0] && d <= r[1]; }, plab = pLab(g, bk);
     var phone = {}, cash = {}, buys = {}, hmap = m.hcats;
     S.D.tx.forEach(function (x) { if (inR(x.date) && x.conf === 'sale') phone[x.name] = (phone[x.name] || 0) + x.amount; });
     Object.keys(S.D.ops.days).forEach(function (d) { if (inR(d)) S.D.ops.days[d].sales.forEach(function (s) { var k = s.kind === 'credit' ? 'On credit · ' + s.name : 'Cash sales'; cash[k] = (cash[k] || 0) + s.amount; }); });
     S.D.ops.moves.forEach(function (x) { if (inR(x.date) && x.type === 'in') { var n = (O.item(x.item) || {}).name || 'Item'; buys[n] = (buys[n] || 0) + x.cost; } });
-    var h = '<div class="two2"><div class="card"><div class="k">Money in</div><div class="n up">' + K(m.sales) + '</div></div><div class="card"><div class="k">Money out</div><div class="n">' + K(m.exp + m.bought) + '</div></div></div>';
+    var h = '<div class="seg small"><button data-bg="day" class="' + (g === 'day' ? 'on' : '') + '">Day</button><button data-bg="month" class="' + (g === 'month' ? 'on' : '') + '">Month</button><button data-bg="year" class="' + (g === 'year' ? 'on' : '') + '">Year</button></div><div class="card"><label class="f">Show books for</label>' + pInput(g, 'bk-p', bk) + '</div>';
+    h += '<div class="two2"><div class="card"><div class="k">Money in</div><div class="n up">' + why('sales', r[0], r[1], plab, K(m.sales)) + '</div></div><div class="card"><div class="k">Money out</div><div class="n">' + why('out', r[0], r[1], plab, K(m.exp + m.bought)) + '</div></div></div>';
     var sources = {}; Object.keys(cash).forEach(function (k) { sources[k] = cash[k]; }); if (m.phoneSales) sources['M-Pesa sales'] = m.phoneSales;
-    h += '<div class="card"><div class="ct">' + U.monthLabel(key) + '</div>' +
+    h += '<div class="card"><div class="ct">' + plab + '</div>' +
       det('Sales', K(m.sales), brows(sources) + (m.phoneSales ? det('M-Pesa sales by customer', K(m.phoneSales), brows(phone)) : ''), 'up') +
       (m.capital ? det('Money you put in', K(m.capital), '<p class="mute">Money you brought into the business.</p>') : '') +
       det('Stock bought', K(m.bought), brows(buys)) + det('Running costs', K(m.exp), brows(m.cats)) +
       (m.home ? det('Taken for personal use', K(m.home), brows(hmap)) : '') + (m.loss ? det('Stock lost', K(m.loss), '<p class="mute">Damaged stock counted as a loss.</p>') : '') + '</div>';
     return h;
   }
+
+  /* ---------- where a number comes from ---------- */
+  function inRg(d, a, b) { return d >= a && d <= b; }
+  function recsFor(metric, a, b) {
+    var o = S.D.ops, rows = [], rule = '', sum = null;
+    function nm(id) { return (O.item(id) || {}).name || 'Item'; }
+    if (metric === 'sales' || metric === 'out') { /* handled below */ }
+    if (metric === 'sales') {
+      rule = 'Sales = cash and credit sales you entered in Today + M-Pesa money received that you tagged as a sale.';
+      Object.keys(o.days).forEach(function (d) { if (inRg(d, a, b)) o.days[d].sales.forEach(function (x) { rows.push({ d: d, n: (x.kind === 'credit' ? 'On credit · ' : 'Cash · ') + (x.name || x.item || 'Sale'), s: 'Entered in Today', v: x.amount }); }); });
+      S.D.tx.forEach(function (r) { if (r.conf === 'sale' && r.dir === 'in' && inRg(r.date, a, b)) rows.push({ d: r.date, n: r.name, s: 'M-Pesa received · ' + r.code, v: r.amount }); });
+    } else if (metric === 'cogs' || metric === 'loss' || metric === 'bought') {
+      var ty = metric === 'cogs' ? 'finished' : metric === 'loss' ? 'damaged' : 'in';
+      rule = metric === 'cogs' ? 'Cost of goods sold = what the stock you sold had cost you (stock used).' : metric === 'loss' ? 'Stock lost = the cost of stock you marked as damaged or lost.' : 'Stock bought = what you paid for stock you added to your stock list.';
+      o.moves.forEach(function (m) { if (m.type === ty && inRg(m.date, a, b)) rows.push({ d: m.date, n: nm(m.item) + (m.qty ? ' × ' + m.qty : ''), s: metric === 'bought' ? 'Stock added' : 'Stock list', v: m.cost }); });
+    } else if (metric === 'exp' || metric === 'out') {
+      rule = metric === 'exp' ? 'Running costs = costs you entered + M-Pesa or bank money sent that you tagged as a business cost.' : 'Money out = running costs + stock you bought.';
+      S.D.tx.forEach(function (r) { if (r.conf === 'expense' && r.dir === 'out' && inRg(r.date, a, b)) rows.push({ d: r.date, n: (r.tag ? r.tag + ' · ' : '') + r.name, s: 'M-Pesa sent · ' + r.code, v: r.amount }); });
+      o.exp.forEach(function (e) { if (inRg(e.date, a, b)) rows.push({ d: e.date, n: (e.cat || 'Cost') + (e.note ? ' · ' + e.note : ''), s: 'Entered by you', v: e.amount }); });
+      if (metric === 'out') o.moves.forEach(function (m) { if (m.type === 'in' && inRg(m.date, a, b)) rows.push({ d: m.date, n: 'Stock · ' + nm(m.item), s: 'Stock added', v: m.cost }); });
+    } else if (metric === 'capital' || metric === 'home') {
+      rule = metric === 'capital' ? 'Money you put in = M-Pesa received that you tagged as your own money for the business + money you entered as My own money in.' : 'Taken for personal use = money sent that you tagged as personal + cash and stock you took home.';
+      S.D.tx.forEach(function (r) { if (r.conf === metric && inRg(r.date, a, b)) rows.push({ d: r.date, n: r.name, s: 'M-Pesa · ' + r.code, v: r.amount }); });
+      o.own.forEach(function (e) { if (inRg(e.date, a, b) && (metric === 'capital' ? e.kind === 'in' : e.kind !== 'in')) rows.push({ d: e.date, n: 'My own money ' + (e.kind === 'in' ? 'in' : 'out'), s: 'Entered by you', v: e.amount }); });
+      if (metric === 'home') o.moves.forEach(function (m) { if (m.type === 'home' && inRg(m.date, a, b)) rows.push({ d: m.date, n: 'Stock · ' + nm(m.item), s: 'Stock taken home', v: m.cost }); });
+    } else if (metric === 'gross' || metric === 'profit') {
+      var R = O.range(a, b);
+      rule = metric === 'gross' ? 'Gross profit = Sales − Cost of goods sold.' : 'Net profit = Sales − Cost of goods sold − Stock lost − Running costs.';
+      sum = [['Sales', R.sales, 1], ['Cost of goods sold', -R.cogs, 1]];
+      if (metric === 'profit') sum.push(['Stock lost', -R.loss, 1], ['Running costs', -R.exp, 1]);
+      sum.push([metric === 'gross' ? 'Gross profit' : 'Net profit', metric === 'gross' ? R.gross : R.profit, 0]);
+    }
+    rows.sort(function (x, y) { return x.d < y.d ? 1 : x.d > y.d ? -1 : 0; });
+    return { rule: rule, rows: rows, sum: sum };
+  }
+  var WHY_T = { sales: 'Sales', cogs: 'Cost of goods sold', gross: 'Gross profit', exp: 'Running costs', loss: 'Stock lost', profit: 'Net profit', bought: 'Stock bought', capital: 'Money you put in', home: 'Taken for personal use', out: 'Money out' };
+  function whySheet(metric, a, b, label) {
+    var R = recsFor(metric, a, b), tot = 0, lim = 100, h;
+    R.rows.forEach(function (x) { tot += x.v; });
+    h = '<h2>' + U.esc(WHY_T[metric] || 'Where this comes from') + '</h2><p class="mute">' + U.esc(label || '') + '</p><div class="banner">' + U.esc(R.rule) + '</div>';
+    if (R.sum) h += '<div class="card">' + R.sum.map(function (x) { return '<div class="brow"><span>' + (x[2] ? '' : '<b>') + x[0] + (x[2] ? '' : '</b>') + '</span><b class="' + (x[1] < 0 ? 'dn' : '') + '">' + K(x[1]) + '</b></div>'; }).join('') + '</div><p class="hint">Tap Sales, Running costs and the others in the table to see each record behind them.</p>';
+    else if (!R.rows.length) h += '<p class="mute">No records in this period.</p>';
+    else h += '<div class="brow" style="margin-top:8px"><span><b>' + R.rows.length + ' record' + (R.rows.length > 1 ? 's' : '') + '</b></span><b>KSh ' + K(tot) + '</b></div><div class="why-list">' + R.rows.slice(0, lim).map(function (x) { return '<div class="brow"><span>' + U.esc(x.n) + '<small class="mute" style="display:block">' + U.fmtDay(x.d) + ' · ' + U.esc(x.s) + '</small></span><b>' + K(x.v) + '</b></div>'; }).join('') + '</div>' + (R.rows.length > lim ? '<p class="hint">Showing the newest ' + lim + ' of ' + R.rows.length + '. Download the Excel from Compare for all of them.</p>' : '');
+    A.sheet(h + '<div class="gap"></div><button class="btn ghost block" data-close="1">Close</button>', function (b) { var c = U.$('[data-close]', b); if (c) c.onclick = A.closeSheet; });
+  }
+  function why(metric, a, b, label, html) { return '<b class="why" data-why="' + metric + '" data-a="' + a + '" data-b="' + b + '" data-l="' + U.esc(label) + '">' + html + '</b>'; }
+  function balWhy(kind) {
+    var rule = '', rows = [], t;
+    function bal(pred) { return S.D.tx.filter(function (r) { return r.balance != null && pred(r); }).sort(function (x, y) { return (y.ts || '') < (x.ts || '') ? -1 : 1; }); }
+    if (kind === 'cash') { var lc = O.lastClose(); rule = 'Cash in hand = the cash you counted when you last closed the shop' + (lc ? ' (' + U.fmtDayYear(lc) + ')' : '') + ', plus cash sales and minus cash spent since.'; }
+    else if (kind === 'mp') { var m = bal(function (r) { return !r.bank; })[0]; rule = 'M-Pesa = the balance in your latest M-Pesa message' + (m ? ': ' + U.fmtDayYear(m.date) + ', code ' + m.code + '.' : '. No message with a balance yet.'); }
+    else if (kind === 'bank') { var seen = {}; bal(function (r) { return r.bank; }).forEach(function (r) { if (!seen[r.account]) { seen[r.account] = 1; rows.push({ n: r.account, s: U.fmtDayYear(r.date) + ' · message ' + r.code, v: r.balance }); } }); rule = 'Bank = the balance in the latest message from each bank you read.'; }
+    else if (kind === 'stock') { rule = 'Stock = each item in your stock list: quantity × the average price you paid.'; S.D.ops.items.forEach(function (i) { if (i.qty) rows.push({ n: i.name + ' × ' + i.qty, s: 'cost ' + K(i.avg) + ' each', v: i.qty * i.avg }); }); }
+    else if (kind === 'owed' || kind === 'owe') { rule = kind === 'owed' ? 'Owed to you = money customers still owe you from credit sales and debts you recorded.' : 'You owe = money you still owe suppliers and others, including loans tagged Business debt.'; S.D.debts.forEach(function (d) { if (d.kind === kind) { var inf = C.A.debtInfo(d); if (inf.key !== 'paid' && inf.bal > 0) rows.push({ n: d.name, s: 'balance left', v: inf.bal }); } }); }
+    else if (kind === 'capital') rule = 'Money you brought in = your own money you put into the business (My own money in, and M-Pesa tagged I put it in the business).';
+    else if (kind === 'profit') rule = 'Profit the business made = all sales − cost of goods − stock lost − running costs, since you started.';
+    else if (kind === 'home') rule = 'Money you took out = money and stock you took for personal use.';
+    rows.sort(function (x, y) { return y.v - x.v; }); t = rows.reduce(function (n, x) { return n + x.v; }, 0);
+    A.sheet('<h2>Where this comes from</h2><div class="banner">' + U.esc(rule) + '</div>' + (rows.length ? '<div class="brow" style="margin-top:8px"><span><b>Total</b></span><b>KSh ' + K(t) + '</b></div>' + rows.slice(0, 100).map(function (x) { return '<div class="brow"><span>' + U.esc(x.n) + '<small class="mute" style="display:block">' + U.esc(x.s) + '</small></span><b>' + K(x.v) + '</b></div>'; }).join('') : '') + '<div class="gap"></div><button class="btn ghost block" data-close="1">Close</button>', function (b) { var c = U.$('[data-close]', b); if (c) c.onclick = A.closeSheet; });
+  }
+  function wireWhy(root) {
+    U.$$('[data-why]', root).forEach(function (x) { x.onclick = function (e) { e.stopPropagation(); whySheet(x.getAttribute('data-why'), x.getAttribute('data-a'), x.getAttribute('data-b'), x.getAttribute('data-l')); }; });
+    U.$$('[data-bw]', root).forEach(function (x) { x.onclick = function () { balWhy(x.getAttribute('data-bw')); }; });
+  }
+
+  /* ---------- pick any two periods ---------- */
+  function pRange(g, key) { return g === 'day' ? [key, key] : g === 'month' ? O.monthRange(key) : [key + '-01-01', key + '-12-31']; }
+  function pLab(g, key) { return g === 'day' ? U.fmtDayYear(key) : g === 'month' ? U.monthLabel(key) : '' + key; }
+  function pKey(g, d) { return g === 'day' ? d : g === 'month' ? d.slice(0, 7) : d.slice(0, 4); }
+  function pInput(g, id, val) {
+    if (g === 'day') return '<input class="in" type="date" id="' + id + '" value="' + val + '" max="9999-12-31">';
+    if (g === 'month') return '<input class="in" type="month" id="' + id + '" value="' + val + '">';
+    var ys = O.years().map(Number), t = +U.todayISO().slice(0, 4), lo = Math.min.apply(null, ys.concat([t])) - 1, o = '', y;
+    for (y = t + 1; y >= lo; y--) o += '<option' + (String(y) === String(val) ? ' selected' : '') + '>' + y + '</option>';
+    return '<select class="in" id="' + id + '">' + o + '</select>';
+  }
+
   A.V.reports = {
     html: function () {
       var key = st.repMonth || U.monthKey(U.todayISO()), tabs = [['over', 'Overview'], ['cmp', 'Compare'], ['bal', 'Balance'], ['books', 'Books']];
@@ -486,6 +620,14 @@
     },
     mount: function (root) {
       U.$$('[data-r]', root).forEach(function (b) { b.onclick = function () { st.rep = b.getAttribute('data-r'); A.refresh(); }; });
+      wireWhy(root); wireSell(root);
+      U.$$('[data-bg]', root).forEach(function (b) { b.onclick = function () { st.bkg = b.getAttribute('data-bg'); A.refresh(); }; });
+      var bp = U.$('#bk-p', root); if (bp) bp.onchange = function () { var g = st.bkg || 'month'; if (!bp.value) return; if (g === 'day') st.bkd = bp.value; else if (g === 'month') st.bkm = bp.value; else st.bky = bp.value; A.refresh(); };
+      var ca = U.$('#cp-a', root), cb = U.$('#cp-b', root), cs = U.$('#cp-sw', root), cg = st.cg || 'month';
+      function cset(i, v) { if (!v) return; st.cmpP = st.cmpP || {}; var cur = st.cmpP[cg] || []; cur[i] = v; st.cmpP[cg] = cur; A.refresh(); }
+      if (ca) ca.onchange = function () { cset(0, ca.value); };
+      if (cb) cb.onchange = function () { cset(1, cb.value); };
+      if (cs) cs.onclick = function () { var cur = (st.cmpP || {})[cg]; if (cur) { st.cmpP[cg] = [cur[1], cur[0]]; A.refresh(); } };
       U.$$('[data-g]', root).forEach(function (b) { b.onclick = function () { st.cg = b.getAttribute('data-g'); A.refresh(); }; });
       U.$$('[data-cx]', root).forEach(function (b) { b.onclick = function () { cmpFile(st.cg || 'month', b.getAttribute('data-cx')); }; });
       U.$$('[data-step]', root).forEach(function (b) { b.onclick = function () {

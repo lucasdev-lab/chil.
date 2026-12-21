@@ -6,7 +6,7 @@
   /* ---------- storage: one habit book per space on this phone ---------- */
   function space() { try { return (C.SK && C.SK.space && C.SK.space()) || 'owner'; } catch (e) { return 'owner'; } }
   function key(sp) { return 'chil.habits.' + (sp || space()); }
-  function load(sp) { var d = null; try { d = JSON.parse(localStorage.getItem(key(sp)) || 'null'); } catch (e) { d = null; } if (!d || !Array.isArray(d.list)) d = { list: [], done: {} }; d.done = d.done || {}; return d; }
+  function load(sp) { var d = null; try { d = JSON.parse(localStorage.getItem(key(sp)) || 'null'); } catch (e) { d = null; } if (!d || !Array.isArray(d.list)) d = { list: [], done: {}, sealed: {} }; d.done = d.done || {}; d.sealed = d.sealed || {}; return d; }
   function save(d, sp) { try { localStorage.setItem(key(sp), JSON.stringify(d)); } catch (e) { /* ignore */ } }
   function iso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function addDays(s, n) { var p = s.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + n); return iso(d); }
@@ -19,6 +19,9 @@
     return n ? Math.round(got * 100 / n) : null;
   }
   function first(d) { return d.list.reduce(function (m, h) { return !m || h.from < m ? h.from : m; }, ''); }
+  /* A day is locked once it is over, or once you have sealed it as honest. */
+  function locked(d, day) { return day < U.todayISO() || !!(d.sealed && d.sealed[day]); }
+  var PLEDGE = 'There are only three you can never lie to: God, Satan and yourself.';
   function pctTxt(p) { return p == null ? '–' : p + '%'; }
 
   C.Habits = {
@@ -27,10 +30,11 @@
     load: function (o, merge) {
       Object.keys(o || {}).forEach(function (sp) {
         var theirs = o[sp]; if (!theirs || !Array.isArray(theirs.list)) return;
-        if (!merge) { save({ list: theirs.list, done: theirs.done || {} }, sp); return; }
+        if (!merge) { save({ list: theirs.list, done: theirs.done || {}, sealed: theirs.sealed || {} }, sp); return; }
         var mine = load(sp), ids = {}; mine.list.forEach(function (h) { ids[h.id] = 1; });
         theirs.list.forEach(function (h) { if (!ids[h.id]) mine.list.push(h); });
         Object.keys(theirs.done || {}).forEach(function (day) { var a = mine.done[day] || []; theirs.done[day].forEach(function (id) { if (a.indexOf(id) < 0) a.push(id); }); mine.done[day] = a; });
+        mine.sealed = mine.sealed || {}; Object.keys(theirs.sealed || {}).forEach(function (day) { mine.sealed[day] = 1; });
         save(mine, sp);
       });
     }
@@ -47,10 +51,12 @@
       var h = '<h1 class="page-title">Habits</h1>';
       h += '<div class="card hb-top"><div class="hb-ring" style="--p:' + (s.pct || 0) + '"><b>' + pctTxt(s.pct) + '</b></div><div class="grow"><b>' + (day === today ? 'Today' : U.fmtDayYear(day)) + '</b><small>' + (s.n ? s.got + ' of ' + s.n + ' habits kept' : 'No habits yet. Add your first below.') + '</small></div></div>';
       h += '<div class="row" style="align-items:center;margin:6px 0"><button class="btn small ghost" id="hb-prev">‹</button><b class="grow" style="text-align:center">' + (day === today ? 'Today' : U.fmtDayYear(day)) + '</b><button class="btn small ghost" id="hb-next"' + (day >= today ? ' disabled' : '') + '>›</button></div>';
-      h += '<div class="card">' + (act.length ? act.map(function (x) {
+      var lk = locked(d, day);
+      h += '<div class="card">' + (lk ? '<p class="hint" style="margin-top:0">🔒 ' + (d.sealed[day] ? 'Sealed as honest. It cannot be changed.' : 'This day is over. It cannot be changed.') + '</p>' : '') + (act.length ? act.map(function (x) {
         var on = done.indexOf(x.id) >= 0;
-        return '<div class="hb-r"><span class="cb' + (on ? ' on' : '') + '" data-hc="' + x.id + '">' + (on ? '✓' : '') + '</span><b class="grow">' + U.esc(x.name) + '</b><button class="btn small ghost" data-hd="' + x.id + '" aria-label="Remove">✕</button></div>';
+        return '<div class="hb-r"><span class="cb' + (on ? ' on' : '') + (lk ? ' lk' : '') + '" data-hc="' + x.id + '">' + (on ? '✓' : '') + '</span><b class="grow">' + U.esc(x.name) + '</b><button class="btn small ghost" data-hd="' + x.id + '" aria-label="Remove">✕</button></div>';
       }).join('') : '<p class="hint">Nothing to tick for this day.</p>') + '</div>';
+      if (day === today && act.length && !d.sealed[day]) h += '<div class="card"><p style="margin:0 0 8px"><i>' + PLEDGE + '</i></p><button class="btn green block" id="hb-seal">I kept these honestly</button><p class="hint" style="margin:6px 0 0">This locks today\'s ticks. If you do not seal, today is still locked at midnight.</p></div>';
       h += '<div class="card"><div class="row"><input class="in grow" id="hb-new" maxlength="40" placeholder="New habit (e.g. Pray, Read 10 pages)"><button class="btn green" id="hb-add">Add</button></div></div>';
       if (d.list.length) {
         var t = U.todayISO(), i, wk = [], wl = [];
@@ -78,6 +84,7 @@
       U.$('#hb-next', root).onclick = function () { var n = addDays(st.hbDay || today, 1); st.hbDay = n >= today ? today : n; A.refresh(); };
       U.$$('[data-hc]', root).forEach(function (c) { c.onclick = function () {
         var id = c.getAttribute('data-hc'), day = st.hbDay || today, a = d.done[day] || [], i = a.indexOf(id);
+        if (locked(d, day)) { U.toast('This day is locked. It cannot be changed.', 2500); return; }
         if (i >= 0) a.splice(i, 1); else a.push(id); d.done[day] = a; save(d); A.refresh(); fabUpdate();
       }; });
       U.$$('[data-hd]', root).forEach(function (b) { b.onclick = function () {
@@ -86,6 +93,11 @@
           U.$('#hd-y', bx).onclick = function () { if (h.from >= today) d.list = d.list.filter(function (x) { return x.id !== id; }); else h.end = addDays(today, -1); save(d); A.closeSheet(); A.refresh(); fabUpdate(); };
         });
       }; });
+      var sl = U.$('#hb-seal', root); if (sl) sl.onclick = function () {
+        A.sheet('<h2>Be honest</h2><p style="font-size:1.05em"><i>' + PLEDGE + '</i></p><p class="mute">Seal today only if the ticks are true. After this, today cannot be changed.</p><button class="btn green block" id="sl-y">Yes, it is true. Seal it</button><button class="btn ghost block" data-close="1" style="margin-top:8px">Not yet</button>', function (bx) {
+          U.$('#sl-y', bx).onclick = function () { d.sealed[today] = 1; save(d); A.closeSheet(); A.refresh(); U.toast('Sealed. Well done for being honest.', 2500); };
+        });
+      };
       function add() { var i = U.$('#hb-new', root), v = i.value.trim(); if (!v) return; d.list.push({ id: 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: v.slice(0, 40), from: today }); save(d); A.refresh(); fabUpdate(); }
       U.$('#hb-add', root).onclick = add; U.$('#hb-new', root).onkeydown = function (e) { if (e.key === 'Enter') add(); };
     }

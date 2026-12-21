@@ -28,7 +28,7 @@
     var r = list[0], many = list.length > 1, inn = r.dir === 'in', always = false;
     var tot = list.reduce(function (t, x) { return t + x.amount; }, 0);
     A.sheet('<h2>' + (many ? list.length + ' payments' : esc(r.name)) + '</h2><p class="mute">' + (inn ? 'Money I got' : 'Money I spent') + ' · KSh ' + U.money2(tot) + '</p>' +
-      (many ? '' : '<label class="always"><input type="checkbox" id="al"> <span>Always do this for <b>' + esc(r.name) + '</b></span></label>') +
+      '<label class="always"><input type="checkbox" id="al" checked> <span>' + (many ? 'Remember these people for next time' : 'Remember <b>' + esc(r.name) + '</b> for next time') + '</span></label>' +
       '<div class="chips" id="ic">' + tagsFor(r.dir).map(function (t) { return '<button class="chip" data-t="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</div>' +
       '<label class="f">Or type my own</label><div class="row"><input class="in grow" id="ic-new" placeholder="e.g. Chama"><button class="btn small" id="ic-add">Save</button></div>' +
       '<div class="gap"></div><button class="btn ghost block" id="ic-skip">Not counted (my own money moving)</button>', function (b) {
@@ -39,9 +39,9 @@
           var c = custom(), arr = inn ? c.earn : c.spend, base = inn ? EARN : SPEND;
           if (base.indexOf(tag) < 0 && arr.indexOf(tag) < 0) { arr.push(tag); S.D.rules['ind|tags'] = c; }
           var extra = 0;
-          if (!many && always) {
-            S.D.rules['conf|' + r.dir + '|' + U.key(r.name)] = { conf: kindOf(r), tag: tag, auto: true };
-            S.D.tx.slice().forEach(function (x) { if (x !== r && x.dir === r.dir && U.key(x.name) === U.key(r.name) && O.needsConfirm(x)) { O.confirm(x, kindOf(x), tag, true); extra++; } });
+          if (always) {
+            list.forEach(function (x) { var nm = U.key(x.name); if (nm && (x.dir === 'in' || x.dir === 'out')) S.D.rules['conf|' + x.dir + '|' + nm] = { conf: kindOf(x), tag: tag, auto: true }; });
+            if (!many) S.D.tx.slice().forEach(function (x) { if (x !== r && x.dir === r.dir && (U.key(x.name) === U.key(r.name) || O.pkey(x.name) === O.pkey(r.name)) && O.needsConfirm(x)) { O.confirm(x, kindOf(x), tag, true); extra++; } });
           }
           S.commit('rules'); finish.extra = extra;
         }

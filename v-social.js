@@ -566,21 +566,61 @@
           ms.sort(function (a, b) { return b.t - a.t || (b.joined || 0) - (a.joined || 0); });
           var total = ms.reduce(function (n, m) { return n + m.t; }, 0), q = '';
           function dt(x) { return x ? new Date(x).toDateString().slice(4) : ''; }
+          var KES = +(window.CHIL_CONFIG || {}).USD_KES || 129;
+          function n0(x) { return (+x || 0).toLocaleString(); }
+          function usd(r, w, x) { return r * 0.03 / 100000 + w * 0.09 / 100000 + x * 0.01 / 100000; }
+          function ksh(v) { var k = v * KES; return k < 1 ? k.toFixed(2) : Math.round(k).toLocaleString(); }
+          var sum = { ur: 0, uw: 0, ux: 0, r30: 0, w30: 0, x30: 0 };
+          ms.forEach(function (m) { Object.keys(sum).forEach(function (k) { sum[k] += +m[k] || 0; }); });
+          var dayBill = usd(Math.max(0, sum.ur - 50000), Math.max(0, sum.uw - 20000), Math.max(0, sum.ux - 20000)),
+              monBill = 30 * usd(Math.max(0, sum.r30 / 30 - 50000), Math.max(0, sum.w30 / 30 - 20000), Math.max(0, sum.x30 / 30 - 20000));
+          function subLine(m) {
+            var now = Date.now(), u = +m.until || 0;
+            if (m.off) return '<span class="pill" style="background:#C0392B;color:#fff">Switched off</span>';
+            if (!u) return '<span class="pill">No end date</span>';
+            return '<span class="pill" style="background:' + (u < now ? '#C24E00' : '#13794A') + ';color:#fff">' + (u < now ? 'Ended ' : 'Paid until ') + dt(u) + '</span>';
+          }
           function rowsHtml() {
             var l = ms.filter(function (m) { return !q || (String(m.name || '') + ' ' + String(m.email || '') + ' ' + String(m.payout || '')).toLowerCase().indexOf(q) >= 0; });
             return l.length ? l.map(function (m) {
-              return '<div class="list-item"><div class="grow"><b>' + U.esc(m.name || '?') + '</b> <span class="pill">' + U.esc(m.space || '') + '</span><small>' + U.esc(m.email || '') + '</small><small>Joined ' + dt(m.joined) + (m.plan ? ' · ' + U.esc(m.plan) : '') + '</small><small>' + (m.payout ? 'Pay to <b>+' + U.esc(m.payout) + '</b>' : 'No payout number') + '</small></div><div class="right"><b class="num">' + m.t.toLocaleString() + '</b><small>tokens</small>' + (m.payout ? '<br><button class="btn small ghost" data-cp="' + U.esc(m.payout) + '">Copy no.</button>' : '') + '</div></div>';
+              var c30 = usd(+m.r30 || 0, +m.w30 || 0, +m.x30 || 0), has = m.r30 != null || m.rt != null;
+              return '<div class="list-item" style="display:block"><div class="row" style="align-items:flex-start"><div class="grow"><b>' + U.esc(m.name || '?') + '</b> <span class="pill">' + U.esc(m.space || '') + '</span><small>' + U.esc(m.email || '') + '</small><small>Joined ' + dt(m.joined) + (m.plan ? ' · ' + U.esc(m.plan) : '') + '</small><small>' + (m.payout ? 'Pay to <b>+' + U.esc(m.payout) + '</b>' : 'No payout number') + '</small></div><div class="right"><b class="num">' + m.t.toLocaleString() + '</b><small>tokens</small>' + (m.payout ? '<br><button class="btn small ghost" data-cp="' + U.esc(m.payout) + '">Copy no.</button>' : '') + '</div></div>' +
+                '<div style="margin:6px 0 4px">' + subLine(m) + '</div>' +
+                '<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small" data-sb="m1" data-id="' + m.id + '">+1 month</button><button class="btn small" data-sb="y1" data-id="' + m.id + '">+1 year</button><button class="btn small ghost" data-sb="set" data-id="' + m.id + '">Set date</button><button class="btn small ' + (m.off ? 'green' : 'danger') + '" data-sb="' + (m.off ? 'on' : 'off') + '" data-id="' + m.id + '">' + (m.off ? 'Switch on' : 'Switch off') + '</button></div>' +
+                (has ? '<small class="mute" style="display:block;margin-top:6px">Reads: today ' + n0(m.ur) + ' · 30 days ' + n0(m.r30) + ' · Writes: today ' + n0(m.uw) + ' · 30 days ' + n0(m.w30) + ' · about KSh ' + ksh(c30) + ' (30 days, before the free allowance)</small>' : '<small class="mute" style="display:block;margin-top:6px">No usage counted yet (counted from update 39).</small>') + '</div>';
             }).join('') : '<p class="hint">Nobody found.</p>';
           }
           box.innerHTML = '<p class="hint">' + ms.length + ' people · ' + total.toLocaleString() + ' tokens given out' + (refs ? '' : ' (token counts are from each phone, last time it opened)') + '. People appear here after they open the new Chil while logged in.</p>' +
+            '<div class="card"><div class="ct">Cloud use (counted by the apps, last time each phone opened)</div>' +
+            '<div class="brow"><span>Today · reads / writes / deletes</span><b>' + n0(sum.ur) + ' / ' + n0(sum.uw) + ' / ' + n0(sum.ux) + '</b></div>' +
+            '<div class="brow"><span>Free every day for the whole app</span><b>50,000 / 20,000 / 20,000</b></div>' +
+            '<div class="brow"><span>Estimated bill for today</span><b>$' + dayBill.toFixed(3) + ' ≈ KSh ' + ksh(dayBill) + '</b></div>' +
+            '<div class="brow"><span>Last 30 days · reads / writes</span><b>' + n0(sum.r30) + ' / ' + n0(sum.w30) + '</b></div>' +
+            '<div class="brow"><span>Estimated bill for a month like that</span><b>$' + monBill.toFixed(2) + ' ≈ KSh ' + ksh(monBill) + '</b></div>' +
+            '<p class="hint">Prices used: $0.03 per 100,000 reads, $0.09 per 100,000 writes, $0.01 per 100,000 deletes, at KSh ' + KES + ' to the dollar. This is an estimate. Your Firebase Usage page is the real bill.</p></div>' +
             '<div class="row" style="gap:6px"><input class="in grow" id="pp-q" type="search" placeholder="Search name, email or number"><button class="btn small ghost" id="pp-x">Excel</button></div><div id="pp-l">' + rowsHtml() + '</div>';
-          function bindL() { U.$$('[data-cp]', box).forEach(function (b) { b.onclick = function () { var n = b.getAttribute('data-cp'); try { navigator.clipboard.writeText(n); U.toast('Number copied'); } catch (e) { U.toast('+' + n, 4000); } }; }); }
+          function addMonths(ms0, n) { var d = new Date(ms0); var day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); var last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(day, last)); return d.getTime(); }
+          function subSave(id, patch) { var m = ms.filter(function (x) { return x.id === id; })[0]; return Cloud.db.patch('members/' + id, patch).then(function () { if (m) Object.keys(patch).forEach(function (k) { m[k] = patch[k]; }); U.toast('Saved', 1800); U.$('#pp-l', box).innerHTML = rowsHtml(); bindL(); }, function (e) { U.toast(errText(e), 3500); }); }
+          function bindL() {
+            U.$$('[data-cp]', box).forEach(function (b) { b.onclick = function () { var n = b.getAttribute('data-cp'); try { navigator.clipboard.writeText(n); U.toast('Number copied'); } catch (e) { U.toast('+' + n, 4000); } }; });
+            U.$$('[data-sb]', box).forEach(function (b) { b.onclick = function () {
+              var id = b.getAttribute('data-id'), k = b.getAttribute('data-sb'), m = ms.filter(function (x) { return x.id === id; })[0] || {}, base = Math.max(Date.now(), +m.until || 0);
+              if (k === 'm1') subSave(id, { until: addMonths(base, 1), off: false });
+              else if (k === 'y1') subSave(id, { until: addMonths(base, 12), off: false });
+              else if (k === 'on') subSave(id, { off: false });
+              else if (k === 'off') A.confirm('Switch off ' + (m.name || 'this person') + '?', 'Their app locks the next time it connects. Their records stay safe on their phone.', 'Switch off', function () { subSave(id, { off: true }); }, true);
+              else if (k === 'set') A.sheet('<h2>Paid until</h2><p class="mute">' + U.esc(m.name || '') + '</p><input class="in" type="date" id="pu-d" value="' + (m.until ? new Date(m.until).toISOString().slice(0, 10) : '') + '"><div class="gap"></div><div class="row"><button class="btn ghost grow" data-x="no">Cancel</button><button class="btn green grow" data-x="yes">Save</button></div>', function (sb) {
+                U.$('[data-x=no]', sb).onclick = A.closeSheet;
+                U.$('[data-x=yes]', sb).onclick = function () { var v = U.$('#pu-d', sb).value; if (!v) return; A.closeSheet(); subSave(id, { until: new Date(v + 'T23:59:59').getTime(), off: false }); };
+              });
+            }; });
+          }
           bindL();
           U.$('#pp-q', box).oninput = function () { q = this.value.trim().toLowerCase(); U.$('#pp-l', box).innerHTML = rowsHtml(); bindL(); };
           U.$('#pp-x', box).onclick = function () {
-            var rows = [['Name', 'Email', 'Joined', 'Space', 'Plan', 'Tokens', 'Payout number']];
-            ms.forEach(function (m) { rows.push([m.name || '', m.email || '', m.joined ? { d: new Date(m.joined).toISOString().slice(0, 10) } : '', m.space || '', m.plan || '', m.t, m.payout || '']); });
-            C.Export.shareFile('Chil-people.xlsx', C.Xlsx.build([{ name: 'People', cols: [22, 30, 14, 14, 14, 10, 16], rows: rows }]), C.Xlsx.MIME).then(function (r) { if (r === 'downloaded') U.toast('File downloaded'); });
+            var rows = [['Name', 'Email', 'Joined', 'Space', 'Plan', 'Tokens', 'Payout number', 'Paid until', 'Switched off', 'Reads 30 days', 'Writes 30 days']];
+            ms.forEach(function (m) { rows.push([m.name || '', m.email || '', m.joined ? { d: new Date(m.joined).toISOString().slice(0, 10) } : '', m.space || '', m.plan || '', m.t, m.payout || '', +m.until ? { d: new Date(+m.until).toISOString().slice(0, 10) } : '', m.off ? 'Yes' : '', +m.r30 || 0, +m.w30 || 0]); });
+            C.Export.shareFile('Chil-people.xlsx', C.Xlsx.build([{ name: 'People', cols: [22, 30, 14, 14, 14, 10, 16, 14, 12, 14, 14], rows: rows }]), C.Xlsx.MIME).then(function (r) { if (r === 'downloaded') U.toast('File downloaded'); });
           };
         }, function (e) { box.innerHTML = '<p class="err">' + U.esc(errText(e)) + '</p><p class="hint">If it says permission denied, paste the new Firebase rules (Chil-Firestore-Rules-members.txt) and publish them.</p>'; });
       }
@@ -624,13 +664,20 @@
     var m = jget(MB, {}), now = Date.now();
     if (m.uid !== u.uid) m = { uid: u.uid, first: now, at: 0 };
     if (!force && now - (m.at || 0) < 6 * 3600000) return Promise.resolve();
-    return Cloud.refClaims().then(function (rows) { return rows.length * 100; }, function () { return null; }).then(function (tok) {
+    var subP = Cloud.db.get('members/' + u.uid).then(function (d) {
+      var o = { until: d && +d.until > 0 ? +d.until : 0, off: !!(d && d.off), at: now };
+      try { var was = localStorage.getItem('chil.sub'); localStorage.setItem('chil.sub', JSON.stringify(o)); if (was !== JSON.stringify(o) && C.Act && C.Act.state) document.dispatchEvent(new Event('chil-subchanged')); } catch (e) { /* ignore */ }
+    }, function () { /* offline: keep what we know */ });
+    return subP.then(function () { return Cloud.refClaims(); }).then(function (rows) { return rows.length * 100; }, function () { return null; }).then(function (tok) {
       var info = (C.Act && C.Act.info) || {}, o = { name: myName(), email: String(u.email || '').toLowerCase(), joined: m.first, space: roleName(role()), plan: String(info.type || '') + (info.tier ? ' ' + info.tier : ''), payout: A.payoutGet(), v: String((window.CHIL_CONFIG || {}).VERSION || ''), seen: now };
+      var us = Cloud.usage(); Object.keys(us).forEach(function (k) { o[k] = us[k]; });
       if (tok != null) o.tok = tok;
       return Cloud.db.patch('members/' + u.uid, o).then(function () { m.at = now; jset(MB, m); });
     }).catch(function () { /* try again later */ });
   };
   setTimeout(function () { A.syncMember(false); }, 9000);
+  var lastVis = 0;
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - lastVis > 1800000) { lastVis = Date.now(); A.syncMember(false); } });
   setInterval(function () { if (!document.hidden) A.syncMember(false); }, 3600000);
 
   /* boot: look for hiring requests, warnings and rating reminders now and every few minutes */

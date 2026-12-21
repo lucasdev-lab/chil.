@@ -50,11 +50,11 @@
   /* ---------- records and rules ---------- */
   A.ruleKey = function (r) { return r.dir + '|' + U.key(r.name); };
   A.applyRules = function (list) {
-    var rules = S.D.rules, n = 0, biz = A.has && A.has('business');
+    var rules = S.D.rules, n = 0, biz = A.has && A.has('business'), O_ = C.Ops;
     list.forEach(function (r) {
       if (r.dir === 'own') return;
-      if (rules['own|' + U.key(r.name)] && !r.xfer && !r.tag && (r.dir === 'in' || r.dir === 'out')) { A.setTransfer(r, true); n++; return; }   // learned: this name is your own money moving
-      var ru = rules[A.ruleKey(r)];
+      if (O_ && O_.ruleFind('own|', r) && !r.xfer && !r.tag && (r.dir === 'in' || r.dir === 'out')) { A.setTransfer(r, true); n++; return; }   // learned: this name is your own money moving
+      var ru = O_ ? O_.ruleFind(r.dir + '|', r) : rules[A.ruleKey(r)];
       if (!ru) return;
       var changed = false;
       if (ru.bucket && (r.auto || !r.bucket)) { r.bucket = ru.bucket; delete r.auto; changed = true; }
@@ -251,7 +251,7 @@
 
   /* ---------- comparison (days of a month, months of a year, or all years) ---------- */
   A.compare = function (mode) {
-    var st = A.st, groups = {}, title, mk = U.monthKey(st.sumDay), yr = st.sumMonth.slice(0, 4);
+    var st = A.st, groups = {}, title, mk = st.cmpMk || U.monthKey(st.sumDay), yr = st.cmpYr || st.sumMonth.slice(0, 4);
     A.ledger().forEach(function (e) {
       var k;
       if (mode === 'day') { if (U.monthKey(e.date) !== mk) return; k = e.date; }

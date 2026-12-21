@@ -71,9 +71,13 @@
     var d = A.compare(st.sumMode);
     var h = '<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Compare ' + (st.sumMode === 'day' ? 'days' : st.sumMode === 'month' ? 'months' : 'years') + '</h3><button class="btn small ghost" data-act="cmp">' + (st.cmpOpen ? 'Hide ▲' : 'Show ▼') + '</button></div>';
     if (st.cmpOpen) {
+      var pk = '';
+      if (st.sumMode === 'day') pk = '<label class="f">Which month</label><input class="in" type="month" id="cmp-mk" value="' + (st.cmpMk || U.monthKey(st.sumDay)) + '">';
+      else if (st.sumMode === 'month') { var y0 = +U.todayISO().slice(0, 4), cy = st.cmpYr || st.sumMonth.slice(0, 4), o = '', yy; for (yy = y0 + 1; yy >= y0 - 15; yy--) o += '<option' + (String(yy) === String(cy) ? ' selected' : '') + '>' + yy + '</option>'; pk = '<label class="f">Which year</label><select class="in" id="cmp-yr">' + o + '</select>'; }
+      if (pk) h += '<div style="margin:6px 0">' + pk + '</div>';
       h += '<p class="hint" style="margin:6px 0 10px">' + U.esc(d.title) + '</p>';
       if (!d.rows.length) h += '<p class="hint">No records to compare yet.</p>';
-      else h += cmpChart(d) + cmpTable(d) + '<p class="hint">Difference is all money in (M-Pesa and cash) minus all money out, savings and fees included. Carried is what was left at the end of that day.</p><button class="btn ghost block" data-act="cmpprint">Print comparison</button>';
+      else h += cmpChart(d) + cmpTable(d) + '<p class="hint">Difference is all money in (M-Pesa and cash) minus all money out, savings and fees included. Carried is what was left at the end of that day. All figures come from your M-Pesa and bank messages and the cash you entered.</p><button class="btn ghost block" data-act="cmpprint">Print comparison</button>';
     }
     return h + '</div>';
   }
@@ -126,6 +130,8 @@
       if (d) d.onchange = function () { if (d.value) { st.sumDay = d.value; A.refresh(); } };
       if (m) m.onchange = function () { if (m.value) { st.sumMonth = m.value; A.refresh(); } };
       if (y) y.onchange = function () { st.sumYear = y.value; A.refresh(); };
+      var cmk = U.$('#cmp-mk', root); if (cmk) cmk.onchange = function () { if (cmk.value) { st.cmpMk = cmk.value; A.refresh(); } };
+      var cyr = U.$('#cmp-yr', root); if (cyr) cyr.onchange = function () { st.cmpYr = cyr.value; A.refresh(); };
       U.$$('[data-act]', root).forEach(function (b) {
         b.onclick = function () {
           var a = b.getAttribute('data-act'), list = A.periodList();

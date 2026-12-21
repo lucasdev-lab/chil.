@@ -115,7 +115,13 @@
       (cfg.PAY_INSTRUCTIONS ? '<p class="hint" style="white-space:pre-line">' + U.esc(cfg.PAY_INSTRUCTIONS) + '</p>' : '') +
       (state.kind === 'blocked' ? '' : codeBox()) +
       (state.kind === 'clock' ? '<button class="btn ghost block" id="clk-again" style="margin-top:10px">Check again</button>' : '') +
+      (C.Cloud && C.Cloud.signedIn && C.Cloud.signedIn() && state.kind !== 'clock' ? '<button class="btn block" id="lk-recheck" style="margin-top:10px">I have paid. Check again</button>' : '') +
       '<button class="btn ghost block" id="lk-backup" style="margin-top:10px">Save a backup of my records</button></div>', function (root) {
+        window.__locked = true;
+        var rc = U.$('#lk-recheck', root); if (rc) rc.onclick = function () {
+          rc.disabled = true; rc.textContent = 'Checking...';
+          A.syncMember(true).then(function () { var k = Act.state().kind; if (k === 'expired' || k === 'blocked') { rc.disabled = false; rc.textContent = 'I have paid. Check again'; U.toast('Not switched on yet. Please wait for the seller to confirm.', 3500); } else location.reload(); });
+        };
         bindCopy(root);
         if (state.kind !== 'blocked') bindCode(root, function () { location.reload(); });
         var ag = U.$('#clk-again', root); if (ag) ag.onclick = function () { location.reload(); };

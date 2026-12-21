@@ -46,7 +46,27 @@
   var OWN = null;   // set while a shopkeeper's phone is talking to an owner's records
   function DOCS() { return 'https://firestore.googleapis.com/v1/projects/' + fb().projectId + '/databases/(default)/documents'; }
   function base(a) { return DOCS() + '/users/' + (OWN || a.uid) + '/data'; }
+  /* Count this phone's reads, writes and deletes per day, so the seller can see what each person costs. Only numbers are kept. */
+  var USE = 'chil.use';
+  function today() { return new Date().toISOString().slice(0, 10); }
+  function tally(k, n) {
+    try {
+      var u = JSON.parse(localStorage.getItem(USE) || '{}'), t = today(), ds = u.days || (u.days = {}), d = ds[t] || (ds[t] = { r: 0, w: 0, x: 0 }), ks;
+      d[k] += n || 1; u.t = u.t || { r: 0, w: 0, x: 0 }; u.t[k] += n || 1;
+      ks = Object.keys(ds).sort(); while (ks.length > 35) delete ds[ks.shift()];
+      localStorage.setItem(USE, JSON.stringify(u));
+    } catch (e) { /* counting never stops the app */ }
+  }
+  Cloud.usage = function () {
+    var u = {}; try { u = JSON.parse(localStorage.getItem(USE) || '{}'); } catch (e) { u = {}; }
+    var ds = u.days || {}, t = today(), d = ds[t] || { r: 0, w: 0, x: 0 }, c = { r: 0, w: 0, x: 0 }, lim = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10), tt = u.t || { r: 0, w: 0, x: 0 };
+    Object.keys(ds).forEach(function (k) { if (k > lim) { c.r += ds[k].r; c.w += ds[k].w; c.x += ds[k].x; } });
+    return { ur: d.r, uw: d.w, ux: d.x, r30: c.r, w30: c.w, x30: c.x, rt: tt.r, wt: tt.w, xt: tt.x };
+  };
   function fs(a, method, path, body) {
+    return fs0(a, method, path, body).then(function (j) { tally(method === 'GET' ? 'r' : method === 'DELETE' ? 'x' : 'w', method === 'GET' ? Math.max(1, (j && j.documents && j.documents.length) || 1) : 1); return j; }, function (e) { tally(method === 'GET' ? 'r' : method === 'DELETE' ? 'x' : 'w', 1); throw e; });
+  }
+  function fs0(a, method, path, body) {
     return fetch(base(a) + path, { method: method, headers: { 'Authorization': 'Bearer ' + a.idToken, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
       .then(function (r) { if (r.status === 404 && method !== 'PATCH') return null; return r.json().then(function (j) { if (!r.ok) { var e = new Error((j.error && j.error.message) || 'ERROR'); e.code = (j.error && j.error.status) || ''; throw e; } return j; }, function () { return {}; }); });
   }
@@ -99,6 +119,14 @@
     return null;
   }
   function gfetch(a, method, path, body) {
+    var q = /:runQuery$/.test(path), cm = /:commit$/.test(path);
+    return gfetch0(a, method, path, body).then(function (j) {
+      if (q) tally('r', Math.max(1, (j || []).filter(function (r) { return r.document; }).length)); else if (cm) tally('w', (body && body.writes && body.writes.length) || 1);
+      else if (method === 'GET') tally('r', 1); else if (method === 'DELETE') tally('x', 1); else tally('w', 1);
+      return j;
+    }, function (e) { tally(q || method === 'GET' ? 'r' : method === 'DELETE' ? 'x' : 'w', 1); throw e; });
+  }
+  function gfetch0(a, method, path, body) {
     return fetch(DOCS() + path, { method: method, headers: { 'Authorization': 'Bearer ' + a.idToken, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) { var e = new Error((j.error && j.error.message) || 'ERROR'); e.code = (j.error && j.error.status) || ''; throw e; } return j; }); });
   }
@@ -422,6 +450,7 @@
   function fields(o) { var f = {}; Object.keys(o).forEach(function (k) { f[k] = venc(o[k]); }); return f; }
   var DB = Cloud.db = {
     get: function (path) {
+      tally('r', 1);
       return token().then(function (a) { return fetch(DOCS() + '/' + path, { headers: { 'Authorization': 'Bearer ' + a.idToken } }); })
         .then(function (r) { if (r.status === 404) return null; return r.json().then(function (j) { if (!r.ok) { var e = new Error('ERROR'); e.code = (j.error && j.error.status) || ''; throw e; } return ddoc(j); }); });
     },

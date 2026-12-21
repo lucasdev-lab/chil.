@@ -299,7 +299,7 @@
         '<label class="f">' + (r.dir === 'in' ? 'What was it for? (optional)' : 'Category') + '</label><div class="chips">' +
         tags.map(function (t) { return '<button class="chip' + (!sel.custom && sel.tag === t ? ' on' : '') + '" data-t="' + U.esc(t) + '">' + U.esc(t) + '</button>'; }).join('') + '</div>' +
         '<input class="in" id="tg-custom" style="margin-top:10px" maxlength="30" placeholder="Or type your own tag" value="' + U.esc(sel.custom) + '">' +
-        '<label class="check-row"><input type="checkbox" id="tg-rule"> Always tag ' + U.esc(r.name) + ' the same way</label>' +
+        '<label class="check-row"><input type="checkbox" id="tg-rule"> Remember ' + U.esc(r.name) + ' and tag the same way next time</label>' +
         '<button class="btn ghost small" id="tg-ownbtn" type="button" style="margin-top:6px">This is my own money moving between my accounts</button>' +
         '<div class="err" id="tg-err"></div><button class="btn green block" id="tg-save">Save</button>' + (r.manual ? '<button class="btn ghost block" id="tg-del" style="margin-top:8px">Delete this entry</button>' : '');
       return h;
@@ -314,7 +314,7 @@
         var dl = U.$('#tg-del', b); if (dl) dl.onclick = function () { S.D.tx = S.D.tx.filter(function (x) { return x.code !== r.code; }); S.commit('tx'); A.closeSheet(); A.refresh(); U.toast('Deleted'); };
       });
     }
-    var ruleOn = false;
+    var ruleOn = true;
     function keep() { var c = U.$('#tg-rule'); if (c) c.checked = ruleOn; }
     function save(b) {
       var custom = U.$('#tg-custom', b).value.trim();
@@ -328,10 +328,15 @@
       if (custom) { var found = A.allTags(r.dir).filter(function (t) { return U.key(t) === U.key(custom); })[0]; tag = found || custom; if (!found) A.rememberTag(custom); }
       r.bucket = sel.bucket || r.bucket || null; r.tag = tag; delete r.auto;
       A.syncLoan(r);
+      if (A.has && A.has('business') && C.Ops.needsConfirm(r)) { var cf0 = C.Ops.confOf(r); if (cf0) C.Ops.confirm(r, cf0, r.tag, true); }
       if (ruleOn) {
         S.D.rules[A.ruleKey(r)] = { bucket: r.bucket, tag: r.tag };
+        var O = C.Ops, cf = A.has && A.has('business') ? O.confOf(r) : null;
+        if (cf) { S.D.rules['conf|' + r.dir + '|' + U.key(r.name)] = { conf: cf, tag: r.tag, auto: true }; }
+        S.D.tx.forEach(function (x) { if (cf && x !== r && x.dir === r.dir && (U.key(x.name) === U.key(r.name) || O.pkey(x.name) === O.pkey(r.name)) && O.needsConfirm(x)) { if (!x.bucket || x.auto) x.bucket = r.bucket; if (!x.tag) x.tag = r.tag; O.confirm(x, cf, r.tag, true); } });
         S.D.tx.forEach(function (x) { if (x !== r && x.dir === r.dir && U.key(x.name) === U.key(r.name) && (x.auto || A.needsTag(x))) { if (x.auto || !x.bucket) { x.bucket = r.bucket; delete x.auto; } if (!x.tag) { x.tag = r.tag; A.syncLoan(x); } } });
       }
+      if (!ruleOn) { delete S.D.rules[A.ruleKey(r)]; delete S.D.rules['conf|' + r.dir + '|' + U.key(r.name)]; }
       S.commit('tx', 'rules', 'settings');
       A.closeSheet(); U.toast('Saved'); A.refresh();
     }

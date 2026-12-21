@@ -104,11 +104,19 @@
       return (window.CHIL_CONFIG.BLOCKED || []).some(function (x) { var n = normId(x); return n === me || (old && n === old); });
     },
 
+    // What the seller decided for this person (Paid until, switched off), kept on the phone so it also works offline.
+    cloudSub: function () { try { return JSON.parse(localStorage.getItem('chil.sub') || 'null'); } catch (e) { return null; } },
     // What the app should do right now. kind: none | blocked | clock | expired | grace | warn | ok
     state: function (infoOverride) {
       var cfg = window.CHIL_CONFIG, i = infoOverride || Act.info;
-      if (!cfg.REQUIRE_ACTIVATION) return { kind: 'ok', type: 'free' };
+      if (!cfg.REQUIRE_ACTIVATION) { var c0 = Act.cloudSub(); return c0 && c0.off ? { kind: 'blocked', type: 'free', end: null } : { kind: 'ok', type: 'free' }; }
       if (!i || !i.ok) return { kind: 'none' };
+      var cs = Act.cloudSub();
+      if (cs && cs.off) return { kind: 'blocked', type: i.type, end: i.end };
+      if (cs && cs.until > 0 && i.type !== 'lifetime') {
+        var ce = new Date(cs.until).toISOString().slice(0, 10);
+        i = { ok: true, type: i.type === 'lite' ? 'sub' : i.type, tier: i.tier, end: (!i.end || ce > i.end) ? ce : i.end };   // the later date wins
+      }
       if (Act.isBlocked()) return { kind: 'blocked', type: i.type, end: i.end };
       if (i.type === 'lite') return { kind: 'ok', type: 'lite', end: null };
       if (i.type === 'lifetime') return { kind: 'ok', type: 'lifetime', end: null };

@@ -143,7 +143,40 @@
 
   /* ----- messages waiting for the owner ----- */
   O.needsConfirm = function (r) { return !!r && (r.dir === 'in' || r.dir === 'out') && !r.conf && !r.xfer; };
-  O.autoRule = function (r) { var ru = S.D.rules['conf|' + r.dir + '|' + U.key(r.name)]; return ru && ru.auto && ru.conf ? ru : null; };
+  /* A remembered person is found even when the bank or M-Pesa writes the name in another order, with a phone number or with stars. */
+  O.pkey = function (name) { return String(name || '').toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean).sort().join(' '); };
+  var ri = null;
+  function rIndex() {
+    var R = S.D.rules, n = Object.keys(R).length;
+    if (ri && ri.R === R && ri.n === n) return ri.m;
+    var m = {};
+    Object.keys(R).forEach(function (k) { var i = k.lastIndexOf('|'); if (i < 0) return; var pre = k.slice(0, i + 1); if (/^(conf\|(in|out)\||in\||out\||own\|)$/.test(pre)) { var pk = O.pkey(k.slice(i + 1)); if (pk && !m[pre + pk]) m[pre + pk] = R[k]; } });
+    ri = { R: R, n: n, m: m }; return m;
+  }
+  O.ruleFind = function (pre, r) { var k = U.key(r.name); if (!k) return null; return S.D.rules[pre + k] || rIndex()[pre + O.pkey(r.name)] || null; };
+  O.autoRule = function (r) { var ru = O.ruleFind('conf|' + r.dir + '|', r); return ru && ru.auto && ru.conf ? ru : null; };
+  // What a business or personal tag means in To confirm
+  O.confOf = function (x) {
+    var t = U.key(x.tag || '');
+    if (!t || t === 'business debt') return null;
+    if (x.dir === 'out' && t === 'savings') return 'savings';
+    if (x.bucket === 'business') return x.dir === 'in' ? 'sale' : (t === 'stock' ? 'stock' : 'expense');
+    if (x.bucket === 'personal') return x.dir === 'out' ? 'home' : 'notbiz';
+    return null;
+  };
+  // Remember these people: next time the same person arrives, Chil does it for you.
+  O.learn = function (list, conf, tag) {
+    if (conf === 'debt' || conf === 'other' || conf === 'own') return 0;
+    var n = 0, seen = {};
+    list.forEach(function (x) {
+      var nm = U.key(x.name); if ((x.dir !== 'in' && x.dir !== 'out') || !nm) return;
+      var id = x.dir + '|' + O.pkey(x.name); if (seen[id]) return; seen[id] = 1;
+      S.D.rules['conf|' + x.dir + '|' + nm] = { conf: conf, tag: tag || null, auto: true };
+      if (x.bucket && x.tag) S.D.rules[x.dir + '|' + nm] = { bucket: x.bucket, tag: x.tag };
+      n++;
+    });
+    return n;
+  };
   O.pending = function (date) { return S.D.tx.filter(function (r) { return O.needsConfirm(r) && (!date || r.date === date); }); };
   O.confirm = function (r, conf, tag, quiet) {
     r.conf = conf; if (tag) r.tag = tag; else if (conf === 'sale') r.tag = 'Sales';

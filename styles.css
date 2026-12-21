@@ -424,3 +424,7 @@ table.cmp.big{width:100%;font-size:13px}table.cmp.big th{text-align:right}table.
 .hb-sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.hb-sum div{background:rgba(0,0,0,.04);border-radius:12px;padding:8px 10px}.hb-sum small{display:block;color:#666}.hb-sum b{font-size:20px}
 .hb-bars{display:flex;gap:6px;align-items:flex-end;height:110px}.hb-b{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;position:relative}.hb-b i{display:block;width:100%;background:var(--o);border-radius:6px 6px 0 0;min-height:2px}.hb-b small{font-size:10px;color:#666}.hb-b b{font-size:10px;position:absolute;top:0}
 .hb-m{display:flex;align-items:center;gap:8px;padding:6px 0}.hb-m span{flex:0 0 36%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hb-bar{flex:1;height:10px;background:#e6e6e6;border-radius:6px;overflow:hidden}.hb-bar i{display:block;height:100%;background:var(--o)}.hb-m b{width:42px;text-align:right}
+
+.why{border-bottom:1px dotted currentColor;cursor:pointer}
+.why-list .brow small{font-weight:400}
+.cb.lk{opacity:.55}

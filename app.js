@@ -73,6 +73,7 @@
   }
 
   // If the end date passes while the app is open, lock it.
+  document.addEventListener('chil-subchanged', function () { var k = Act.state().kind; if (k === 'expired' || k === 'blocked' || k === 'clock' || window.__locked) location.reload(); });
   function subWatch() { var k = Act.state().kind; if (k === 'expired' || k === 'blocked' || k === 'clock') location.reload(); }
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) subWatch();
