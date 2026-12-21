@@ -70,6 +70,7 @@
   }
   function loadFeed() {
     if (!ok()) { st.posts = []; st.err = 'login'; return Promise.resolve(); }
+    Cloud.refreshPerms().then(function (p) { if (p && p.at && !st.permSeen) { st.permSeen = 1; if (p.ed || p.po) { A.refresh(); } } });
     st.busy = true;
     return Cloud.db.query(null, 'posts', [], ['at', true], 60).then(function (ps) {
       var now = Date.now();
@@ -122,7 +123,7 @@
     return '<div class="card sc-post" data-p="' + p.id + '"><div class="sc-h"><b>' + U.esc(p.name) + '</b> <span class="pill">' + roleName(p.role) + '</span><small>' + left(p) + '</small></div>' +
       (p.text ? '<p class="sc-t">' + U.esc(p.text) + '</p>' : '') + (p.photo ? '<img class="sc-img" alt="" src="' + p.photo + '">' : '') +
       '<div class="sc-a"><button class="sc-b" data-like="' + p.id + '">' + (myR || '❤️') + ' <span>' + (p.likes || 0) + '</span></button><button class="sc-b" data-em="' + p.id + '" aria-label="More emojis">😊</button><button class="sc-b" data-cm="' + p.id + '">💬 <span>' + (p.comments || 0) + '</span></button><button class="sc-b" data-sh="' + p.id + '">↗ <span>' + (p.shares || 0) + '</span></button><span class="sc-v">👁 ' + (p.views || 0) + '</span></div>' +
-      (st.cm[p.id] ? cmHtml(p) : '') + '<div class="sc-f">' + (mine ? '<button class="lnk" data-del="' + p.id + '">Delete</button>' : '<button class="lnk" data-rp="' + p.id + '">Report</button>') + '</div></div>';
+      (st.cm[p.id] ? cmHtml(p) : '') + '<div class="sc-f">' + (mine ? '<button class="lnk" data-del="' + p.id + '">Delete</button>' : '<button class="lnk" data-rp="' + p.id + '">Report</button>' + (Cloud.isMod() ? ' <button class="lnk" data-del="' + p.id + '">Remove</button>' : '')) + '</div></div>';
   }
   function feedHtml() {
     if (st.err === 'login') return '<div class="empty"><b>Log in to see Socials</b>Use the cloud login in Settings.</div>';
@@ -152,6 +153,7 @@
     r.readAsDataURL(file);
   }
   Soc.newPost = function () {
+    if (!Cloud.canPost()) { U.toast('Posting in the feed is for Fiba posters only. You can still read, react and comment.', 4000); return; }
     guard(function () {
       var photo = '';
       A.sheet('<h2>New post</h2><p class="mute">What happened in your day or business? It stays for 7 days. One post a day.</p><textarea class="in" id="np-t" maxlength="500" style="min-height:100px" placeholder="Write here"></textarea><div id="np-pv"></div>' +
@@ -555,7 +557,7 @@
   }
   var oh = A.V.home;
   A.V.home = {
-    html: function () { var h = oh.html(); return A.role && A.role() === 'staff' ? h : h + moneyCard(); },
+    html: function () { var h = oh.html(); return A.staffUI() ? h : h + moneyCard(); },
     mount: function (root) {
       oh.mount(root);
       var t = U.$('#hm-t', root); if (!t) return;
@@ -570,17 +572,17 @@
   function autoCfg() { return jget(AUTO, { on: false, msg: TPL[0] }); }
   function warn(uid, msg) { return Cloud.db.create('warnings', '', { to: uid, msg: msg, at: Date.now() }); }
   A.adminScreen = function () {
-    if (!Cloud.isAdmin()) return;
-    var cfg = autoCfg();
+    if (!Cloud.isMod()) return;
+    var isA = Cloud.isAdmin(), cfg = autoCfg();
     A.screen('', '<div class="pad"><button class="btn ghost" data-x="back">‹ Back</button><h2>Admin</h2><p class="hint">Only you see this. You see reports and Socials only. Nobody\'s business records, money or stock are visible here.</p>' +
       '<label class="chk"><input type="checkbox" id="ad-auto"' + (cfg.on ? ' checked' : '') + '> Send a warning automatically when I remove a post</label><textarea class="in" id="ad-msg" style="min-height:60px">' + U.esc(cfg.msg) + '</textarea>' +
-      '<div class="seg" style="margin-top:10px"><button data-at="rep" class="on">Reports</button><button data-at="sus">Suspended</button><button data-at="ppl">People</button><button data-at="cln">Clean-up</button></div><div id="ad-body"><div class="dots"><i></i><i></i><i></i></div></div></div>', function (root) {
+      '<div class="seg" style="margin-top:10px"><button data-at="rep" class="on">Reports</button><button data-at="sus">Suspended</button>' + (isA ? '<button data-at="ppl">People</button>' : '') + '<button data-at="cln">Clean-up</button>' + (isA ? '<button data-at="tm">Team</button>' : '') + '</div><div id="ad-body"><div class="dots"><i></i><i></i><i></i></div></div></div>', function (root) {
       U.$('[data-x=back]', root).onclick = A.clearScreen;
       var tab = 'rep';
       function saveCfg() { jset(AUTO, { on: U.$('#ad-auto', root).checked, msg: U.$('#ad-msg', root).value.trim() || TPL[0] }); }
       U.$('#ad-auto', root).onchange = saveCfg; U.$('#ad-msg', root).onchange = saveCfg;
       U.$$('[data-at]', root).forEach(function (b) { b.onclick = function () { tab = b.getAttribute('data-at'); U.$$('[data-at]', root).forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); }; });
-      function draw() { tab === 'rep' ? drawReports() : tab === 'ppl' ? drawPeople() : tab === 'cln' ? drawClean() : drawSus(); }
+      function draw() { tab === 'rep' ? drawReports() : tab === 'ppl' && isA ? drawPeople() : tab === 'cln' ? drawClean() : tab === 'tm' && isA ? drawTeam() : drawSus(); }
       function drawReports() {
         var box = U.$('#ad-body', root);
         Cloud.db.query(null, 'reports', [], ['at', true], 80).then(function (rs) {
@@ -620,6 +622,23 @@
           };
         }, function (e) { box.innerHTML = '<p class="err">' + U.esc(errText(e)) + '</p>'; });
       }
+      /* your extra admins (they moderate but do not see People) and the people who may post in the feed */
+      function drawTeam() {
+        var box = U.$('#ad-body', root);
+        Promise.all([Cloud.db.query(null, 'editors', [], null, 60), Cloud.db.query(null, 'posters', [], null, 100)]).then(function (r) {
+          function sec(title, note, coll, list) {
+            return '<div class="card"><b>' + title + '</b><p class="hint" style="margin:2px 0 8px">' + note + '</p>' + (list.length ? list.map(function (x) { return '<div class="list-item"><div class="grow">' + U.esc(x.email || x.id) + '</div><button class="lnk" data-tdel="' + coll + '|' + U.esc(x.id) + '">Remove</button></div>'; }).join('') : '<p class="hint">Nobody yet.</p>') +
+              '<div class="row" style="margin-top:8px"><input class="in grow" data-tin="' + coll + '" type="email" autocapitalize="off" placeholder="name@example.com"><button class="btn small" data-tadd="' + coll + '">Add</button></div></div>';
+          }
+          box.innerHTML = sec('Extra admins', 'They can post, remove posts and comments, handle reports, send warnings and clean up jobs. They cannot see People, usage or money.', 'editors', r[0]) + sec('Posters', 'People you have chosen to post in the feed. They must log in with this email.', 'posters', r[1]) + '<p class="hint">The email must be verified. You can remove anyone at any time. You can also remove any person\'s post from the feed.</p>';
+          U.$$('[data-tadd]', box).forEach(function (b) { b.onclick = function () {
+            var c = b.getAttribute('data-tadd'), em = U.$('[data-tin=' + c + ']', box).value.trim().toLowerCase();
+            if (!/^\S+@\S+\.\S+$/.test(em)) { U.toast('Type a correct email', 2500); return; }
+            Cloud.db.set(c + '/' + em, { email: em, at: Date.now() }).then(function () { U.toast('Added', 2000); drawTeam(); }, function (e) { U.toast(errText(e), 3500); });
+          }; });
+          U.$$('[data-tdel]', box).forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-tdel').split('|'); A.confirm('Remove ' + k[1] + '?', '', 'Remove', function () { Cloud.db.del(k[0] + '/' + k[1]).then(drawTeam, function (e) { U.toast(errText(e), 3500); }); }, true); }; });
+        }, function (e) { box.innerHTML = '<p class="err">' + U.esc(errText(e)) + '</p>'; });
+      }
       function drawPeople() {
         var box = U.$('#ad-body', root);
         box.innerHTML = '<div class="dots"><i></i><i></i><i></i></div>';
@@ -648,13 +667,13 @@
             var l = ms.filter(function (m) { return !q || (String(m.name || '') + ' ' + String(m.email || '') + ' ' + String(m.payout || '')).toLowerCase().indexOf(q) >= 0; });
             return l.length ? l.map(function (m) {
               var c30 = usd(+m.r30 || 0, +m.w30 || 0, +m.x30 || 0), has = m.r30 != null || m.rt != null;
-              return '<div class="list-item" style="display:block"><div class="row" style="align-items:flex-start"><div class="grow"><b>' + U.esc(m.name || '?') + '</b> <span class="pill">' + U.esc(m.space || '') + '</span><small>' + U.esc(m.email || '') + '</small><small>Joined ' + dt(m.joined) + (m.plan ? ' · ' + U.esc(m.plan) : '') + '</small><small>' + (m.payout ? 'Pay to <b>+' + U.esc(m.payout) + '</b>' : 'No payout number') + '</small></div><div class="right"><b class="num">' + m.t.toLocaleString() + '</b><small>tokens</small>' + (m.payout ? '<br><button class="btn small ghost" data-cp="' + U.esc(m.payout) + '">Copy no.</button>' : '') + '</div></div>' +
+              return '<div class="list-item" style="display:block"><div class="row" style="align-items:flex-start"><div class="grow"><b>' + U.esc(m.name || '?') + '</b> <span class="pill">' + U.esc(m.space || '') + '</span><small>' + U.esc(m.email || '') + '</small><small>Joined ' + dt(m.joined) + (m.plan ? ' · ' + U.esc(m.plan) : '') + '</small><small>' + (m.payout ? 'Pay to <b>+' + U.esc(m.payout) + '</b>' : 'No payout number') + '</small></div><div class="right"><b class="num">' + m.t.toLocaleString() + '</b><small>coins</small>' + (m.payout ? '<br><button class="btn small ghost" data-cp="' + U.esc(m.payout) + '">Copy no.</button>' : '') + '</div></div>' +
                 '<div style="margin:6px 0 4px">' + subLine(m) + '</div>' +
                 '<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small" data-sb="m1" data-id="' + m.id + '">+1 month</button><button class="btn small" data-sb="y1" data-id="' + m.id + '">+1 year</button><button class="btn small ghost" data-sb="set" data-id="' + m.id + '">Set date</button><button class="btn small ' + (m.off ? 'green' : 'danger') + '" data-sb="' + (m.off ? 'on' : 'off') + '" data-id="' + m.id + '">' + (m.off ? 'Switch on' : 'Switch off') + '</button></div>' +
                 (has ? '<small class="mute" style="display:block;margin-top:6px">Reads: today ' + n0(m.ur) + ' · 30 days ' + n0(m.r30) + ' · Writes: today ' + n0(m.uw) + ' · 30 days ' + n0(m.w30) + ' · about KSh ' + ksh(c30) + ' (30 days, before the free allowance)</small>' : '<small class="mute" style="display:block;margin-top:6px">No usage counted yet (counted from update 39).</small>') + '</div>';
             }).join('') : '<p class="hint">Nobody found.</p>';
           }
-          box.innerHTML = '<p class="hint">' + ms.length + ' people · ' + total.toLocaleString() + ' tokens given out' + (refs ? '' : ' (token counts are from each phone, last time it opened)') + '. People appear here after they open the new Chil while logged in.</p>' +
+          box.innerHTML = '<p class="hint">' + ms.length + ' people · ' + total.toLocaleString() + ' coins given out' + (refs ? '' : ' (coin counts are from each phone, last time it opened)') + '. People appear here after they open the new Chil while logged in.</p>' +
             '<div class="card"><div class="ct">Cloud use (counted by the apps, last time each phone opened)</div>' +
             '<div class="brow"><span>Today · reads / writes / deletes</span><b>' + n0(sum.ur) + ' / ' + n0(sum.uw) + ' / ' + n0(sum.ux) + '</b></div>' +
             '<div class="brow"><span>Free every day for the whole app</span><b>50,000 / 20,000 / 20,000</b></div>' +
@@ -682,7 +701,7 @@
           bindL();
           U.$('#pp-q', box).oninput = function () { q = this.value.trim().toLowerCase(); U.$('#pp-l', box).innerHTML = rowsHtml(); bindL(); };
           U.$('#pp-x', box).onclick = function () {
-            var rows = [['Name', 'Email', 'Joined', 'Space', 'Plan', 'Tokens', 'Payout number', 'Paid until', 'Switched off', 'Reads 30 days', 'Writes 30 days']];
+            var rows = [['Name', 'Email', 'Joined', 'Space', 'Plan', 'Coins', 'Payout number', 'Paid until', 'Switched off', 'Reads 30 days', 'Writes 30 days']];
             ms.forEach(function (m) { rows.push([m.name || '', m.email || '', m.joined ? { d: new Date(m.joined).toISOString().slice(0, 10) } : '', m.space || '', m.plan || '', m.t, m.payout || '', +m.until ? { d: new Date(+m.until).toISOString().slice(0, 10) } : '', m.off ? 'Yes' : '', +m.r30 || 0, +m.w30 || 0]); });
             C.Export.shareFile('Chil-people.xlsx', C.Xlsx.build([{ name: 'People', cols: [22, 30, 14, 14, 14, 10, 16, 14, 12, 14, 14], rows: rows }]), C.Xlsx.MIME).then(function (r) { if (r === 'downloaded') U.toast('File downloaded'); });
           };
@@ -713,7 +732,7 @@
     });
   }
 
-  /* ---------- Members: each logged-in person keeps one small record so the seller can see who joined, tokens and a payout number ---------- */
+  /* ---------- Members: each logged-in person keeps one small record so the seller can see who joined, coins and a payout number ---------- */
   var MB = 'chil.member';
   A.payoutNorm = function (v) {
     var d = String(v || '').replace(/\D/g, '');

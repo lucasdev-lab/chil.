@@ -45,6 +45,8 @@
     return '<div class="hb-bars">' + vals.map(function (p, i) { return '<div class="hb-b"><i style="height:' + (p == null ? 2 : Math.max(3, p)) + '%"></i><small>' + labels[i] + '</small><b>' + (p == null ? '–' : p) + '</b></div>'; }).join('') + '</div>';
   }
   function monthLabel(ym) { return U.monthLabel ? U.monthLabel(ym) : ym; }
+  // Habits belong to the person who keeps them. On a phone shared with PIN staff, the staff cannot open the owner's habits.
+  A.habitsOK = function () { return !(A.role && A.role() === 'staff' && !(C.SK && C.SK.active && C.SK.active())); };
   A.V.habits = {
     html: function () {
       var d = load(), today = U.todayISO(), day = st.hbDay || today, s = stat(d, day), act = activeOn(d, day), done = d.done[day] || [];
@@ -138,7 +140,7 @@
   var fab = null, HOME = ['home', 'today'];
   function fabUpdate() {
     if (!fab) return; var p = C.Habits.pct(), show = HOME.indexOf(st.tab) >= 0 && !document.querySelector('#sheet.open, #sheet[style*="block"]');
-    fab.style.display = HOME.indexOf(st.tab) >= 0 ? 'flex' : 'none';
+    fab.style.display = HOME.indexOf(st.tab) >= 0 && A.habitsOK() ? 'flex' : 'none';
     fab.innerHTML = '<b>' + (p == null ? '＋' : p + '%') + '</b><small>Habits</small>'; fab.style.setProperty('--p', p || 0);
   }
   function ensureFab() {

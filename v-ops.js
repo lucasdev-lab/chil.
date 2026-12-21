@@ -80,7 +80,7 @@
       '<button class="pick" data-p="credit"><b>A sale on credit</b><small>Someone will pay later</small></button>' +
       '<button class="pick" data-p="used"><b>Cash used</b><small>Rent, transport, wages…</small></button>' +
       '<button class="pick" data-p="stock"><b>Stock came in</b><small>Restock an item</small></button>' +
-      (A.role() === 'staff' ? '' : '<button class="pick" data-p="owner"><b>My own money</b><small>Put in or took out of the business</small></button><button class="pick" data-p="msg"><b>M-Pesa and bank messages</b><small>Paste or share messages</small></button>') + '</div>',
+      (A.staffUI() ? '' : '<button class="pick" data-p="owner"><b>My own money</b><small>Put in or took out of the business</small></button><button class="pick" data-p="msg"><b>M-Pesa and bank messages</b><small>Paste or share messages</small></button>') + '</div>',
       function (b) { U.$$('[data-p]', b).forEach(function (x) { x.onclick = function () { var p = x.getAttribute('data-p'); if (p === 'cash') salesSheet('cash'); else if (p === 'credit') salesSheet('credit'); else if (p === 'used') usedSheet(); else if (p === 'owner') ownSheet(); else if (p === 'stock') { A.closeSheet(); A.go('stock'); } else { A.closeSheet(); A.V.add.open(); } }; }); });
   }
   function entryDate() { var t = U.todayISO(); return S.D.ops.closes[t] ? U.addDays(t, 1) : t; }
@@ -124,9 +124,9 @@
       h += its.map(function (i) {
         var low = i.qty <= 0 || (i.low && i.qty <= i.low);
         return '<div class="it"><div class="g"><button class="nm" data-edit="' + i.id + '">' + U.esc(i.name) + ' <span class="mute">edit</span></button><div class="left' + (low ? ' low' : '') + '">' + (i.qty <= 0 ? 'Finished' : K(i.qty) + (i.unit ? ' ' + U.esc(i.unit) : '') + ' left') + '</div><div class="bar"><i style="width:' + Math.min(100, Math.round(i.qty / (i.max || mx) * 100)) + '%;' + (low ? 'background:#E08A00' : '') + '"></i></div></div>' +
-          (i.qty > 0 || A.role() === 'staff' ? '<button class="fin" data-fin="' + i.id + '">Finished</button>' : '') + '<button class="minus" data-out="' + i.id + '" aria-label="Take ' + U.esc(i.name) + ' out">−</button><button class="plus-s" data-in="' + i.id + '" aria-label="Restock ' + U.esc(i.name) + '">' + ic('<path d="M12 5v14M5 12h14"/>', 24) + '</button></div>';
+          (i.qty > 0 || A.staffUI() ? '<button class="fin" data-fin="' + i.id + '">Finished</button>' : '') + '<button class="minus" data-out="' + i.id + '" aria-label="Take ' + U.esc(i.name) + ' out">−</button><button class="plus-s" data-in="' + i.id + '" aria-label="Restock ' + U.esc(i.name) + '">' + ic('<path d="M12 5v14M5 12h14"/>', 24) + '</button></div>';
       }).join('');
-      if (A.role() !== 'staff') h += '<button class="btn ghost block" data-add="1" style="margin-top:8px">' + (its.length ? 'Add another item' : 'Add your first item') + '</button>';
+      if (!A.staffUI()) h += '<button class="btn ghost block" data-add="1" style="margin-top:8px">' + (its.length ? 'Add another item' : 'Add your first item') + '</button>';
       if (its.length) h += '<p class="hint center">Stock worth about KSh ' + K(O.stockValue()) + ' at what you paid.</p>';
       return h;
     },
@@ -328,6 +328,7 @@
     } catch (e) { return 0; }
   };
   setTimeout(A.sweepRules, 4000);
+  setTimeout(function () { try { if (C.Cloud && C.Cloud.signedIn && C.Cloud.signedIn()) C.Cloud.refreshPerms(); } catch (e) { /* ignore */ } }, 5000);
 
   /* ---------- Today: everything entered ---------- */
   A.V.today = {

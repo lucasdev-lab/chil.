@@ -114,7 +114,7 @@
   }
   A.V.home = {
     html: function () {
-      if (A.role() !== 'staff') {
+      if (!A.staffUI()) {
         var fl = O.unseenAlerts().filter(function (a) { return a.type === 'flag'; }), fc = fl.length ? '<div class="card need" style="border-left:4px solid #d32f2f"><b style="color:#d32f2f">' + fl.length + ' received payment' + (fl.length > 1 ? 's' : '') + ' marked Not business by a shopkeeper</b><button class="go alt" data-gonotes="1">See</button></div>' : '';
         var ua = O.unseenAlerts().filter(function (a) { return a.type !== 'flag'; }), ac = ua.length ? '<div class="card need"><b>' + ua.map(function (a) { return U.esc(a.name); }).slice(0, 3).join(', ') + (ua.length > 3 ? ' and ' + (ua.length - 3) + ' more' : '') + ' finished' + (ua[0].by ? ' (' + U.esc(ua[0].by) + ' marked it)' : '') + '</b><button class="go alt" data-gonotes="1">See</button></div>' : '';
         return fc + ac + ownHome.html() + moneyCard();
@@ -128,7 +128,7 @@
         '<div class="gap"></div><button class="link" data-s="today">Everything entered today ›</button>';
     },
     mount: function (root) {
-      if (A.role() !== 'staff') { ownHome.mount(root); var gn = U.$('[data-gonotes]', root); if (gn) gn.onclick = function () { A.go('notes'); }; var gm = U.$('[data-gomoney]', root); if (gm) gm.onclick = function () { A.go('money'); }; return; }
+      if (!A.staffUI()) { ownHome.mount(root); var gn = U.$('[data-gonotes]', root); if (gn) gn.onclick = function () { A.go('notes'); }; var gm = U.$('[data-gomoney]', root); if (gm) gm.onclick = function () { A.go('money'); }; return; }
       U.$$('[data-s]', root).forEach(function (b) { b.onclick = function () { var g = b.getAttribute('data-s'); if (g === 'plus') A.plusSheet(); else A.go(g); }; });
     }
   };
@@ -136,7 +136,7 @@
   /* ---------- the shops list (switcher) ---------- */
   function typeName(t) { return t === 'chama' ? 'Merry-go-round' : t === 'savings' ? 'Savings group' : 'Shop'; }
   A.accountsSheet = function () {
-    var P = S.profiles(), staff = A.role() === 'staff', mine = staff ? A.who().shops : null;
+    var P = S.profiles(), staff = A.staffUI(), mine = staff ? A.who().shops : null;
     var list = P.list.filter(function (p) { return !mine || mine.indexOf(p.id) >= 0; });
     var shops = P.list.filter(function (p) { return p.type === 'business'; }).length;
     A.sheet('<h2>' + (staff ? 'My shops' : 'My shops and accounts') + '</h2><p class="mute">Each one keeps its own records and reports.</p>' +

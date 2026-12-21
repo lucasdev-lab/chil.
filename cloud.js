@@ -139,7 +139,7 @@
   Cloud.ownerGrants = function () { return token().then(function (a) { return gquery(a, 'owner', a.uid); }); };
   Cloud.saveGrant = function (g) {
     return token().then(function (a) {
-      var d = { owner: a.uid, email: String(g.email).trim().toLowerCase(), name: g.name, bizName: g.bizName || '', shops: g.shops || [], names: g.names || {}, paused: g.paused || [], active: g.active !== false, pending: !!g.pending, ans: g.ans || '', at: Date.now() };
+      var d = { owner: a.uid, email: String(g.email).trim().toLowerCase(), name: g.name, bizName: g.bizName || '', shops: g.shops || [], names: g.names || {}, paused: g.paused || [], active: g.active !== false, pending: !!g.pending, ans: g.ans || '', exec: !!g.exec, at: Date.now() };
       return gfetch(a, 'PATCH', '/grants/' + encodeURIComponent(gid(a.uid, d.email)), { fields: toFS(d).mapValue.fields });
     });
   };
@@ -490,6 +490,20 @@
   Cloud.ADMIN = 'joviclucas777@gmail.com';
   Cloud.isAdmin = function () { var a = auth(); return !!(a && String(a.email || '').toLowerCase() === Cloud.ADMIN); };
   Cloud.auth = auth;
+  /* Extra admins ("editors") and chosen posters are listed by you in Admin. Each phone asks once in a while whether its email is on a list. */
+  function permsRead() { try { return JSON.parse(localStorage.getItem('chil.perm') || 'null'); } catch (e) { return null; } }
+  Cloud.perms = function () { var a = auth(), p = permsRead(); return p && a && p.e === String(a.email || '').toLowerCase() ? p : { ed: false, po: false }; };
+  Cloud.refreshPerms = function (force) {
+    var a = auth(); if (!a || !a.email) return Promise.resolve(Cloud.perms());
+    var em = String(a.email).toLowerCase(), p = permsRead();
+    if (!force && p && p.e === em && Date.now() - p.at < 600000) return Promise.resolve(p);
+    var DB = Cloud.db;
+    return Promise.all([DB.get('editors/' + em).catch(function () { return null; }), DB.get('posters/' + em).catch(function () { return null; })]).then(function (r) {
+      var o = { e: em, ed: !!r[0], po: !!r[1], at: Date.now() }; try { localStorage.setItem('chil.perm', JSON.stringify(o)); } catch (e) { /* ignore */ } return o;
+    });
+  };
+  Cloud.isMod = function () { return Cloud.isAdmin() || !!Cloud.perms().ed; };
+  Cloud.canPost = function () { return Cloud.isAdmin() || !!Cloud.perms().ed || !!Cloud.perms().po; };
   Cloud.signedIn = function () { return !!auth(); };
 
   var origHtml = A.V.more.html, origMount = A.V.more.mount;

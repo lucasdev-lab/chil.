@@ -342,7 +342,7 @@
     var s = S.D.settings;
     var grp = A.mode && A.mode() !== 'business';
     document.body.setAttribute('data-mode', grp ? A.mode() : 'business');
-    var role = A.role ? A.role() : 'owner', staff = role === 'staff';
+    var role = A.role ? A.role() : 'owner', staff = A.staffUI();
     var nav = (staff ? NAV_S : (A.indiv && A.indiv()) ? NAV_I : grp ? NAV_G : NAV).map(function (t) {
       if (t[0] === 'add') return '<button class="add" data-tab="add" aria-label="Enter today"><span>' + A.IC.plus + '</span></button>';
       var on = A.st.tab === t[0] || (t[0] === 'biz' && A.st.tab === 'sum' && A.st.sumSub === 'biz') || (t[0] === 'menu' && MORE_TABS.indexOf(A.st.tab) >= 0 && A.st.tab !== 'money' && A.st.tab !== 'debts') || (t[0] === 'home' && (HOME_TABS.indexOf(A.st.tab) >= 0 || (!staff && A.st.tab === 'money' && !grp))) || (t[0] === 'reports' && A.st.tab !== 'soc' && MORE_TABS.indexOf(A.st.tab) >= 0 && A.st.tab !== 'money');
@@ -364,13 +364,17 @@
     });
   };
 
+  // A shopkeeper has the small screens. An executive (a shopkeeper login with the executive tick) has the owner's screens, except Team and Shops.
+  A.staffUI = function () { return !!(A.role && A.role() === 'staff' && !(C.SK && C.SK.exec && C.SK.exec())); };
   A.drawer = function () {
     var items = [['customers', 'people', A.L ? A.L('cust') : 'People', 'Ranked by what they spent'], ['debts', 'debt', 'Debts', 'Who owes you, who you owe'], ['bank', 'bank', 'Bank', 'Bank balances'], ['spend', 'spend', 'Expenditure', 'Money out by category'], ['calc', 'calc', 'Calculator', 'Quick sums'], ['search', 'search', 'Search', 'Names, amounts, codes'], ['help', 'help', 'Help', 'Guide, answers, training'], ['train', 'help', 'Training', 'A quick lesson for first-time users'], ['team', 'people', 'Team and shops', 'Shops, staff, PINs'], ['shops', 'people', 'All shops together', 'Every shop at once'], ['more', 'gear', 'Settings', 'Shop, backup, subscription'], ['switch', 'people', 'Switch space', 'Business owner, Shopkeeper'], ['theme', 'gear', 'Theme', '20 colours with maths writing']];
     items.push(['habits', 'spend', 'Habits', 'Tick your daily habits']);
-    items.push(['refer', 'people', 'Refer a friend', 'Earn 100 tokens for each friend']);
+    items.push(['refer', 'people', 'Refer a friend', 'Earn 100 coins for each friend']);
     if (A.indiv && A.indiv()) items = items.filter(function (i) { return ['customers', 'team', 'shops', 'spend'].indexOf(i[0]) < 0; });
-    if (A.role && A.role() === 'staff') items = items.filter(function (i) { return ['calc', 'help', 'switch', 'theme', 'habits'].indexOf(i[0]) >= 0; });
-    if (C.Cloud && C.Cloud.isAdmin && C.Cloud.isAdmin()) items.push(['admin', 'gear', 'Admin', 'Reports, warnings, suspensions']);
+    if (A.staffUI()) items = items.filter(function (i) { return ['calc', 'help', 'switch', 'theme', 'habits'].indexOf(i[0]) >= 0; });
+    if (A.role && A.role() === 'staff' && C.SK && C.SK.exec && C.SK.exec()) items = items.filter(function (i) { return ['team', 'shops', 'admin'].indexOf(i[0]) < 0; });
+    if (!A.habitsOK()) items = items.filter(function (i) { return i[0] !== 'habits'; });
+    if (C.Cloud && C.Cloud.isMod && C.Cloud.isMod()) items.push(['admin', 'gear', 'Admin', 'Reports, warnings, suspensions']);
     if (C.Cloud && C.Cloud.signedIn && C.Cloud.signedIn() && !(A.role && A.role() === 'staff')) items.push(['logout', 'gear', 'Log out', 'Records stay on this phone']);
     var role = A.role ? A.role() : 'owner';
     A.sheet('<h2>Menu</h2>' + items.map(function (i) { return '<button class="menu-it" data-go="' + i[0] + '"><span class="mi">' + A.IC[i[1]] + '</span><span class="grow"><b>' + U.esc(i[2]) + '</b><small>' + U.esc(i[3]) + '</small></span><span class="chev">›</span></button>'; }).join('') + (A.role && S.team().staff.length ? '<button class="menu-it" data-go="who"><span class="mi">' + A.IC.people + '</span><span class="grow"><b>Switch user</b><small>Owner or staff</small></span><span class="chev">›</span></button>' : ''), function (b) {
@@ -404,7 +408,9 @@
   A.go = function (tab, silent) {
     if (tab === 'sum') A.st.sumSub = 'sum';
     if (tab === 'biz') { A.st.sumSub = 'biz'; tab = 'sum'; }   // Business now lives inside Summary
-    if (A.role && A.role() === 'staff' && ['home', 'stock', 'today', 'who', 'money', 'soc', 'notes', 'habits'].indexOf(tab) < 0) tab = 'home';
+    if (A.staffUI() && ['home', 'stock', 'today', 'who', 'money', 'soc', 'notes', 'habits'].indexOf(tab) < 0) tab = 'home';
+    if (A.role && A.role() === 'staff' && C.SK && C.SK.exec && C.SK.exec() && ['team', 'shops'].indexOf(tab) >= 0) tab = 'home';
+    if (tab === 'habits' && !A.habitsOK()) tab = 'home';
     if (tab === 'who') { A.whoScreen(); return; }
     if (tab === 'home' && A.mode && A.mode() !== 'business') tab = 'money';
     var prev = A.st.tab;
