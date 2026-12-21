@@ -479,6 +479,7 @@
     h += '<div class="card"><div class="ct">Sales since you started</div>' + row('Cash sales', a.cashSales, '#13794A') + row('M-Pesa sales', a.phoneSales, '#0B7285') + row('Credit sales', a.creditSales, '#6A3FC0') + row('All sales', a.sales, null, 'up') + '</div>';
     h += '<div class="card"><div class="ct">What the business has</div>' + row('Cash in hand', cash, '#13794A', '', 'cash') + row('M-Pesa', mp, '#0B7285', '', 'mp') + (sh ? row('M-Shwari', sh, '#6A3FC0') : '') + (po ? row('Pochi', po, '#C24E00') : '') + row('Bank', bk, '#2457C5', '', 'bank') + row('Stock', sv, '#9A5B00', '', 'stock') + row('Customers owe you', dr, '#6A3FC0', '', 'owed') + row('Everything it has', assets, null, 'up') + '</div>';
     h += sellCard(sv);
+    h += bizCard({ cash: cash, mp: mp, sh: sh, po: po, bk: bk, sv: sv, dr: dr, cr: cr, cap: a.capital });
     h += '<div class="card"><div class="ct">What it owes</div>' + row('You owe suppliers and others', cr, '#C0392B', '', 'owe') + '</div>';
     h += '<div class="card"><div class="ct">What is yours</div>' + row('Money you brought in', a.capital, '#13794A', '', 'capital') + row('Profit the business made', a.profit, '#13794A', '', 'profit') + row('Money you took out', -a.home, '#C24E00', '', 'home') + row('Not yet explained', other, '#9A5B00') + row('Yours in total', U.round2(assets - cr), null, 'up') +
       '<div class="say">' + (Math.abs(other) > 1 ? 'The "not yet explained" line is money Chil has not been told about, such as what you started with. Enter it as My own money (the + button) or in To confirm to bring it to zero.' : 'Everything adds up.') + '</div></div>';
@@ -506,7 +507,63 @@
     if (items.length) h += '<details class="mrow" style="margin-top:8px"><summary><span class="mn" style="width:auto;flex:1">Each item</span><em>▾</em></summary><div class="mdet">' + items.slice().sort(function (x, y) { return y.qty * y.avg - x.qty * x.avg; }).map(function (i) { return '<div class="brow"><span>' + U.esc(i.name) + '<small class="mute" style="display:block">' + i.qty + ' × bought at ' + K(i.avg) + ' → sell at ' + K(i.avg * f) + '</small></span><b>' + K(i.qty * i.avg * f) + '</b></div>'; }).join('') + '</div></details>';
     return h + '<p class="hint">Not counted in "Everything it has", which already holds the stock at cost.</p></div>';
   }
+  /* ---------- what the whole business could sell for ---------- */
+  function valCfg() { var c = S.D.settings; if (!c.val || typeof c.val !== 'object') c.val = {}; var v = c.val; if (!Array.isArray(v.assets)) v.assets = []; v.goodwill = +v.goodwill || 0; v.startCap = +v.startCap || 0; return v; }
+  function debtCounts() {
+    var paid = 0, unpaid = 0, paidAmt = 0;
+    (S.D.debts || []).forEach(function (d) { var inf = C.A.debtInfo(d); if (inf.key === 'paid') { paid++; paidAmt += (d.amount || 0); } else if (inf.bal > 0) unpaid++; });
+    return { paid: paid, unpaid: unpaid, paidAmt: U.round2(paidAmt) };
+  }
+  function bizCalc(x) {
+    var v = valCfg(), f = +sellCfg().sellF, stockSell = U.round2(x.sv * f), assets = U.round2(v.assets.reduce(function (t, a) { return t + (+a.value || 0); }, 0)), money = U.round2(x.cash + x.mp + x.sh + x.po + x.bk);
+    var gross = U.round2(money + stockSell + assets + x.dr + v.goodwill), net = U.round2(gross - x.cr), put = U.round2(x.cap + v.startCap);
+    return { v: v, f: f, stockSell: stockSell, assets: assets, money: money, gross: gross, net: net, put: put, gain: U.round2(net - put) };
+  }
+  function bizCard(x) {
+    var z = bizCalc(x), v = z.v, dc = debtCounts();
+    function row(l, b, cls, sm) { return '<div class="brow"><span>' + l + (sm ? '<small class="mute" style="display:block">' + sm + '</small>' : '') + '</span><b class="' + (cls || '') + '">' + K(b) + '</b></div>'; }
+    var h = '<div class="card"><div class="ct">If you sell the whole business</div><p class="mute" style="margin:0 0 8px">Adds up what a buyer would pay: money, stock at your selling factor (× ' + fx(z.f) + ' above), your assets, what customers owe you and your goodwill, less what the business owes. Debts and money are read from your records. Assets, goodwill and starting capital are typed by you.</p>';
+    h += row('Money in cash, M-Pesa and banks', z.money) + row('Stock at selling value', z.stockSell, '', 'Stock cost ' + K(x.sv) + ' × ' + fx(z.f));
+    h += row('Assets you listed', z.assets, '', v.assets.length ? v.assets.length + ' item' + (v.assets.length === 1 ? '' : 's') : 'Add shelves, fridge, vehicle and so on');
+    h += row('Customers owe you · loans you gave', x.dr, '', dc.unpaid ? dc.unpaid + ' unpaid in your records' : 'Nobody owes you');
+    h += row('Goodwill (your customers and name)', v.goodwill, '', 'Typed by you');
+    h += row('Total it is worth to a buyer', z.gross, 'up');
+    h += row('Less what the business owes', -x.cr, 'dn', dc.paid ? dc.paid + ' debt' + (dc.paid === 1 ? '' : 's') + ' already paid (KSh ' + K(dc.paidAmt) + ')' : 'Unpaid debts and loans');
+    h += '<div class="brow" style="border-top:1px solid var(--line)"><span><b>You could sell for</b></span><b class="' + (z.net < 0 ? 'dn' : 'up') + '" style="font-size:1.15em">KSh ' + K(z.net) + '</b></div>';
+    h += row('Money you put in', z.put, '', 'Brought in (records) ' + K(x.cap) + (v.startCap ? ' + starting capital ' + K(v.startCap) : ''));
+    h += row('Gain over what you put in', z.gain, z.gain < 0 ? 'dn' : 'up');
+    h += '<div class="row" style="margin-top:8px"><button class="btn small grow" id="bz-as">Assets</button><button class="btn small ghost grow" id="bz-gw">Goodwill and starting capital</button></div></div>';
+    return h;
+  }
+  function bizSheets(root) {
+    var a = U.$('#bz-as', root), g = U.$('#bz-gw', root); if (!a || !g) return;
+    a.onclick = function () {
+      var v = valCfg();
+      function draw(b) {
+        U.$('#as-l', b).innerHTML = v.assets.length ? v.assets.map(function (it, i) { return '<div class="list-item"><div class="grow"><b>' + U.esc(it.name) + '</b></div><b>' + K(it.value) + '</b><button class="lnk" data-ad="' + i + '">Remove</button></div>'; }).join('') : '<p class="hint">No assets yet.</p>';
+        U.$$('[data-ad]', b).forEach(function (x) { x.onclick = function () { v.assets.splice(+x.getAttribute('data-ad'), 1); S.commit('settings'); draw(b); A.refresh(); }; });
+      }
+      A.sheet('<h2>Assets</h2><p class="mute">Things the business owns that are not stock: shelves, fridge, vehicle, land. Type what each is worth today.</p><div id="as-l"></div><label class="f">Asset</label><input class="in" id="as-n" maxlength="40" placeholder="Fridge"><label class="f">Worth today (KSh)</label><input class="in" id="as-v" type="text" inputmode="decimal"><div class="err" id="as-e"></div><button class="btn block" id="as-go" style="margin-top:8px">Add</button>', function (b) {
+        draw(b);
+        U.$('#as-go', b).onclick = function () {
+          var n = U.$('#as-n', b).value.trim(), val = parseFloat(String(U.$('#as-v', b).value).replace(/,/g, ''));
+          if (!n || !(val >= 0)) { U.$('#as-e', b).textContent = 'Type the asset and what it is worth.'; return; }
+          v.assets.push({ name: n.slice(0, 40), value: val }); S.commit('settings'); U.$('#as-n', b).value = ''; U.$('#as-v', b).value = ''; U.$('#as-e', b).textContent = ''; draw(b); A.refresh();
+        };
+      });
+    };
+    g.onclick = function () {
+      var v = valCfg();
+      A.sheet('<h2>Goodwill and starting capital</h2><label class="f">Goodwill (KSh)</label><input class="in" id="gw-g" type="text" inputmode="decimal" value="' + (v.goodwill || '') + '"><p class="hint">What your customers and good name are worth to a buyer.</p><label class="f">Starting capital (KSh)</label><input class="in" id="gw-s" type="text" inputmode="decimal" value="' + (v.startCap || '') + '"><p class="hint">What you started the business with, if it is not already in your records as money you brought in.</p><button class="btn block" id="gw-go">Save</button>', function (b) {
+        U.$('#gw-go', b).onclick = function () {
+          function n(id) { var x = parseFloat(String(U.$(id, b).value).replace(/,/g, '')); return x >= 0 ? x : 0; }
+          v.goodwill = n('#gw-g'); v.startCap = n('#gw-s'); S.commit('settings'); A.closeSheet(); A.refresh();
+        };
+      });
+    };
+  }
   function wireSell(root) {
+    bizSheets(root);
     var c = sellCfg();
     function set(v) { v = parseFloat(String(v).replace(',', '.')); var e = U.$('#sf-err', root); if (!(v >= 0.1 && v <= 50)) { if (e) e.textContent = 'Type a number from 0.1 to 50, for example 1.8'; return false; } c.sellF = +v.toFixed(3); S.commit('settings'); A.refresh(); return true; }
     U.$$('[data-sf]', root).forEach(function (b) { b.onclick = function (e) { var x = e.target.getAttribute && e.target.getAttribute('data-sfx'); if (x != null) { c.sellPre = c.sellPre.filter(function (y) { return +y !== +x; }); if (!c.sellPre.length) c.sellPre = [1.5]; S.commit('settings'); A.refresh(); return; } set(b.getAttribute('data-sf')); }; });

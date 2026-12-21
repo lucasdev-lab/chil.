@@ -253,16 +253,27 @@
   function loadJobs() {
     if (!ok()) return Promise.resolve();
     var u = me(), r = role();
-    var ps = [ensureProfile().then(function (p) { JB.prof = p; })];
+    var ps = [ensureProfile().then(function (p) { JB.prof = p; try { var rc = C.Ops.recScore(); if (!p.rec || p.rec.s !== rc.s || p.rec.streak !== rc.streak) { p.rec = rc; Cloud.db.patch('profiles/' + p.uid, { rec: rc }).catch(function () { /* ignore */ }); } } catch (e) { /* ignore */ } })];
     if (r === 'business') {
       ps.push(Cloud.db.query(null, 'jobs', [['uid', 'EQUAL', u.uid]], null, 20).then(function (l) { JB.mine = l; }));
       ps.push(Cloud.db.query(null, 'profiles', [['seek', 'EQUAL', true]], null, 40).then(function (l) { JB.seekers = l.filter(function (p) { return p.uid !== u.uid; }).sort(function (a, b) { return score(b) - score(a) || (b.rN || 0) - (a.rN || 0); }); }));
       ps.push(Cloud.db.query(null, 'ties', [['owner', 'EQUAL', u.uid]], null, 30).then(function (l) { JB.ties = l; }));
     } else {
-      ps.push(Cloud.db.query(null, 'jobs', [], ['at', true], 40).then(function (l) { return Promise.all(l.filter(function (j) { return j.exp > Date.now(); }).map(function (j) { return Cloud.db.get('profiles/' + j.uid).then(function (p) { j.boss = p; return j; }, function () { return j; }); })); }).then(function (l) { JB.open = l.sort(function (a, b) { return score(b.boss) - score(a.boss) || b.at - a.at; }); }));
+      ps.push(Cloud.db.query(null, 'jobs', [], ['at', true], 40).then(function (l) { return Promise.all(l.filter(function (j) { return isOpen(j); }).map(function (j) { return Cloud.db.get('profiles/' + j.uid).then(function (p) { j.boss = p; return j; }, function () { return j; }); })); }).then(function (l) { JB.open = l.sort(function (a, b) { return score(b.boss) - score(a.boss) || b.at - a.at; }); }));
       ps.push(Cloud.db.query(null, 'ties', [['worker', 'EQUAL', u.uid]], null, 30).then(function (l) { JB.ties = l; }));
     }
     return Promise.all(ps).then(function () { if (A.st.tab === 'soc') A.refresh(); }, function (e) { st.err = errText(e); if (A.st.tab === 'soc') A.refresh(); });
+  }
+  function recTxt(r) { return r && r.s != null ? '<b>' + (+r.s).toFixed(1) + '</b>/10 records' + (r.streak ? ' · ' + r.streak + '🔥' : '') : '<small class="mute">No record score yet</small>'; }
+  function isOpen(j) { return !j.closed && j.exp > Date.now(); }
+  function jobCard(j, mine) {
+    var slots = +j.slots || 1, fl = +j.filled || 0, lf = Math.max(0, Math.ceil((j.exp - Date.now()) / 86400000)), st2 = j.closed ? 'Filled' : j.exp <= Date.now() ? 'Ended' : lf <= 5 ? 'Ends in ' + lf + (lf === 1 ? ' day' : ' days') : 'Open';
+    var h = '<div class="card jcard" style="border-left:4px solid #0B7285"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><b style="font-size:1.05em">' + U.esc(j.title) + '</b><small style="display:block">' + U.esc(j.name || '') + '</small></div><span class="pill' + (isOpen(j) ? '' : ' o') + '">' + st2 + '</span></div>' +
+      '<div class="two2" style="margin:8px 0"><div><small class="mute">Location</small><br><b>' + U.esc(j.area || '') + '</b></div><div><small class="mute">Pay</small><br><b>' + (j.pay ? U.esc(j.pay) : 'Not stated') + '</b></div><div><small class="mute">Slots</small><br><b>' + (mine ? fl + ' of ' + slots + ' filled' : slots + (slots === 1 ? ' worker' : ' workers')) + '</b></div><div><small class="mute">Boss score</small><br><b>' + (j.boss && j.boss.rN ? score(j.boss).toFixed(1) + ' ★' : '–') + '</b></div></div>' +
+      (j.text ? '<p style="margin:0 0 6px;white-space:normal">' + U.esc(j.text) + '</p>' : '');
+    if (mine) h += '<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small ghost" data-apps="' + j.id + '">Applicants</button>' + (isOpen(j) ? '<button class="btn small ghost" data-jfill="' + j.id + '">+1 hired</button>' : '') + (lf <= 5 || j.exp <= Date.now() ? '<button class="btn small" data-jren="' + j.id + '">Keep 30 more days</button>' : '') + '<button class="lnk" data-jdel="' + j.id + '">Delete</button></div>';
+    else h += '<button class="btn small block" data-ap="' + j.id + '">Apply</button>';
+    return h + '</div>';
   }
   function jobsHtml() {
     var r = role(), p = JB.prof, h = '';
@@ -276,12 +287,11 @@
       return '<div class="list-item"><div class="grow"><b>' + U.esc(other) + '</b><small>' + (r === 'business' ? 'Your worker' : 'Your boss') + '</small></div><button class="btn small" data-rate="' + uid + '" data-nm="' + U.esc(other) + '">Rate</button></div>';
     }).join('') + '</div>';
     if (r === 'business') {
-      h += '<div class="card"><h3>My job posts</h3>' + ((JB.mine || []).length ? JB.mine.map(function (j) { return '<div class="list-item"><div class="grow"><b>' + U.esc(j.title) + '</b><small>' + U.esc(j.area || '') + ' · ' + left(j) + '</small></div><button class="btn small ghost" data-apps="' + j.id + '">Applicants</button><button class="lnk" data-jdel="' + j.id + '">Delete</button></div>'; }).join('') : '<p class="hint">You have no job posts. Tap + to post that you need a worker.</p>') + '</div>';
-      h += '<div class="card"><h3>People looking for work</h3><p class="hint" style="margin:0 0 6px">Best rated first.</p>' + ((JB.seekers || []).length ? JB.seekers.map(function (w) { return '<div class="list-item"><div class="grow"><b>' + U.esc(w.name) + '</b><small>' + U.esc(w.level || 'Level of study not given') + '</small>' + (w.rN ? '<small>' + stars(score(w)) + ' ' + score(w).toFixed(1) + ' (' + w.rN + ')</small>' : '') + '</div><button class="btn small ghost" data-pv="' + w.uid + '">Open</button></div>'; }).join('') : '<p class="hint">Nobody has said they are looking for work yet.</p>') + '</div>';
+      h += '<h3 style="margin:10px 2px 6px">My job posts</h3>' + ((JB.mine || []).length ? JB.mine.map(function (j) { return jobCard(j, true); }).join('') : '<div class="card"><p class="hint">You have no job posts. Tap + to post that you need a worker.</p></div>') + '<div class="card"><h3>People looking for work</h3><p class="hint" style="margin:0 0 6px">Best rated first.</p>' + ((JB.seekers || []).length ? JB.seekers.map(function (w) { return '<div class="list-item"><div class="grow"><b>' + U.esc(w.name) + '</b><small>' + U.esc(w.level || 'Level of study not given') + '</small>' + (w.rN ? '<small>' + stars(score(w)) + ' ' + score(w).toFixed(1) + ' (' + w.rN + ')</small>' : '') + '</div><button class="btn small ghost" data-pv="' + w.uid + '">Open</button></div>'; }).join('') : '<p class="hint">Nobody has said they are looking for work yet.</p>') + '</div>';
     } else {
       if (r === 'individual') h += '<div class="card"><h3>My job profile</h3><p class="hint" style="margin:0 0 6px">' + (p.seek ? 'Bosses can see you.' : 'Switch on so bosses can find you.') + '</p><div>' + U.esc(p.level || 'Level of study not given') + '</div><div class="row" style="margin-top:8px"><button class="btn small grow" data-prof="1">Edit profile</button><button class="btn small ghost grow" data-pv="' + p.uid + '">See how bosses see me</button></div></div>';
       else h += '<div class="card"><button class="btn small ghost block" data-pv="' + p.uid + '">See my score and recommendations</button></div>';
-      h += '<div class="card"><h3>Open jobs</h3><p class="hint" style="margin:0 0 6px">Bosses with the best ratings first.</p>' + ((JB.open || []).length ? JB.open.map(function (j) { return '<div class="list-item" style="flex-wrap:wrap"><div class="grow"><b>' + U.esc(j.title) + '</b><small>' + U.esc(j.name) + (j.area ? ' · ' + U.esc(j.area) : '') + '</small>' + (j.boss && j.boss.rN ? '<small>' + stars(score(j.boss)) + ' ' + score(j.boss).toFixed(1) + ' boss score</small>' : '') + (j.text ? '<small style="white-space:normal">' + U.esc(j.text) + '</small>' : '') + '</div><button class="btn small" data-ap="' + j.id + '">Apply</button></div>'; }).join('') : '<p class="hint">No open jobs right now.</p>') + '</div>';
+      h += '<h3 style="margin:10px 2px 2px">Open jobs</h3><p class="hint" style="margin:0 2px 6px">Bosses with the best ratings first.</p>' + ((JB.open || []).length ? JB.open.map(function (j) { return jobCard(j, false); }).join('') : '<div class="card"><p class="hint">No open jobs right now.</p></div>');
     }
     return h;
   }
@@ -289,10 +299,12 @@
     var r = role();
     if (r !== 'business') { U.toast('Only business owners post jobs. You can apply below.', 3000); return; }
     guard(function () {
-      A.sheet('<h2>I need a worker</h2><label class="f">Job</label><input class="in" id="jb-t" maxlength="40" placeholder="Shopkeeper"><label class="f">Where</label><input class="in" id="jb-a" maxlength="40" placeholder="Nairobi, Gikomba"><label class="f">About the job</label><textarea class="in" id="jb-x" maxlength="300" style="min-height:80px"></textarea><div class="err" id="jb-e"></div><button class="btn block" id="jb-go" style="margin-top:8px">Post job</button><p class="hint">Stays for 30 days.</p>', function (b) {
+      A.sheet('<h2>I need a worker</h2><label class="f">Job</label><input class="in" id="jb-t" maxlength="40" placeholder="Shopkeeper"><label class="f">Location (required)</label><input class="in" id="jb-a" maxlength="40" placeholder="Nairobi, Gikomba"><div class="row"><div class="grow"><label class="f">Pay</label><input class="in" id="jb-p" maxlength="30" placeholder="KSh 15,000 a month"></div><div style="width:90px"><label class="f">Slots</label><input class="in" id="jb-n" type="text" inputmode="numeric" value="1" maxlength="2"></div></div><label class="f">About the job</label><textarea class="in" id="jb-x" maxlength="300" style="min-height:80px"></textarea><div class="err" id="jb-e"></div><button class="btn block" id="jb-go" style="margin-top:8px">Post job</button><p class="hint">Stays for 30 days, or until all slots are filled. You can renew it.</p>', function (b) {
         U.$('#jb-go', b).onclick = function () {
           var t = U.$('#jb-t', b).value.trim(); if (!t) { U.$('#jb-e', b).textContent = 'Type the job name.'; return; }
-          ensureProfile().then(function (p) { var now = Date.now(); return Cloud.db.create('jobs', '', { uid: me().uid, name: p.name, title: t, area: U.$('#jb-a', b).value.trim(), text: U.$('#jb-x', b).value.trim(), at: now, exp: now + 30 * 86400000 }); })
+          if (!U.$('#jb-a', b).value.trim()) { U.$('#jb-e', b).textContent = 'Type the location of the job.'; return; }
+          var sl = parseInt(U.$('#jb-n', b).value, 10); if (!(sl >= 1 && sl <= 50)) sl = 1;
+          ensureProfile().then(function (p) { var now = Date.now(); return Cloud.db.create('jobs', '', { uid: me().uid, name: p.name, title: t, area: U.$('#jb-a', b).value.trim(), pay: U.$('#jb-p', b).value.trim(), slots: sl, filled: 0, closed: false, text: U.$('#jb-x', b).value.trim(), at: now, exp: now + 30 * 86400000 }); })
             .then(function () { A.closeSheet(); U.toast('Job posted', 2000); loadJobs(); }, function (e) { U.$('#jb-e', b).textContent = errText(e); });
         };
       });
@@ -313,21 +325,23 @@
   }
   function profEdit() {
     var p = JB.prof; if (!p) return;
-    A.sheet('<h2>My job profile</h2><label class="f">Level of study</label><input class="in" id="pe-l" maxlength="60" value="' + U.esc(p.level || '') + '" placeholder="Form 4, KCSE B-, Certificate in Sales"><label class="f">About me</label><textarea class="in" id="pe-b" maxlength="300" style="min-height:70px">' + U.esc(p.bio || '') + '</textarea><label class="chk"><input type="checkbox" id="pe-s"' + (p.seek ? ' checked' : '') + '> I am looking for work (bosses can see me)</label><button class="btn block" id="pe-go" style="margin-top:10px">Save</button>', function (b) {
+    A.sheet('<h2>My job profile</h2><label class="f">Level of study</label><input class="in" id="pe-l" maxlength="60" value="' + U.esc(p.level || '') + '" placeholder="Form 4, KCSE B-, Certificate in Sales"><label class="f">Where I live or want to work</label><input class="in" id="pe-w" maxlength="40" value="' + U.esc(p.area || '') + '" placeholder="Nairobi, Kasarani"><label class="f">About me</label><textarea class="in" id="pe-b" maxlength="300" style="min-height:70px">' + U.esc(p.bio || '') + '</textarea><label class="f">Days I do not work (not counted against your records score)</label><div class="row" style="flex-wrap:wrap;gap:4px">' + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(function (n, i) { return '<label class="chk" style="margin:0"><input type="checkbox" data-rd="' + i + '"' + ((S.D.settings.restDays || []).indexOf(i) >= 0 ? ' checked' : '') + '> ' + n + '</label>'; }).join('') + '</div><p class="hint">Your records score is shown on your job card for bosses.</p><label class="chk"><input type="checkbox" id="pe-s"' + (p.seek ? ' checked' : '') + '> I am looking for work (bosses can see me)</label><button class="btn block" id="pe-go" style="margin-top:10px">Save</button>', function (b) {
       U.$('#pe-go', b).onclick = function () {
-        var o = { level: U.$('#pe-l', b).value.trim(), bio: U.$('#pe-b', b).value.trim(), seek: U.$('#pe-s', b).checked };
+        S.D.settings.restDays = U.$$('[data-rd]', b).filter(function (x) { return x.checked; }).map(function (x) { return +x.getAttribute('data-rd'); }); S.commit('settings');
+        var o = { level: U.$('#pe-l', b).value.trim(), area: U.$('#pe-w', b).value.trim(), bio: U.$('#pe-b', b).value.trim(), seek: U.$('#pe-s', b).checked, rec: C.Ops.recScore() };
         Cloud.db.patch('profiles/' + p.uid, o).then(function () { Object.keys(o).forEach(function (k) { p[k] = o[k]; }); A.closeSheet(); U.toast('Saved', 1800); A.refresh(); }, function (e) { U.toast(errText(e), 3500); });
       };
     });
   }
   function applySheet(jid) {
     var j = (JB.open || []).filter(function (x) { return x.id === jid; })[0], p = JB.prof; if (!j || !p) return;
-    A.sheet('<h2>Apply: ' + U.esc(j.title) + '</h2><p class="mute">' + U.esc(j.name) + '. The boss sees your name, email, level of study, score and recommendations.</p><label class="f">Level of study</label><input class="in" id="ap-l" maxlength="60" value="' + U.esc(p.level || '') + '"><label class="f">A short message</label><textarea class="in" id="ap-m" maxlength="200" style="min-height:60px"></textarea><div class="err" id="ap-e"></div><button class="btn block" id="ap-go" style="margin-top:8px">Send application</button>', function (b) {
+    A.sheet('<h2>Apply: ' + U.esc(j.title) + '</h2><p class="mute">' + U.esc(j.name) + '. The boss sees your name, email, level of study, score and recommendations.</p><label class="f">Level of study</label><input class="in" id="ap-l" maxlength="60" value="' + U.esc(p.level || '') + '"><label class="f">Where I live (required)</label><input class="in" id="ap-w" maxlength="40" value="' + U.esc(p.area || '') + '"><p class="hint">Your records score (' + (C.Ops.recScore().s).toFixed(1) + '/10) is shown on your card.</p><label class="f">A short message</label><textarea class="in" id="ap-m" maxlength="200" style="min-height:60px"></textarea><div class="err" id="ap-e"></div><button class="btn block" id="ap-go" style="margin-top:8px">Send application</button>', function (b) {
       U.$('#ap-go', b).onclick = function () {
         guard(function () {
-          var lv = U.$('#ap-l', b).value.trim();
-          var pr = lv !== p.level ? Cloud.db.patch('profiles/' + p.uid, { level: lv }).then(function () { p.level = lv; }) : Promise.resolve();
-          pr.then(function () { return Cloud.db.set('jobs/' + jid + '/apps/' + p.uid, { uid: p.uid, name: p.name, email: String((me() || {}).email || ''), level: lv, msg: U.$('#ap-m', b).value.trim(), at: Date.now() }); })
+          var lv = U.$('#ap-l', b).value.trim(), ar = U.$('#ap-w', b).value.trim(), rc = C.Ops.recScore();
+          if (!ar) { U.$('#ap-e', b).textContent = 'Type where you live.'; return; }
+          var pr = Cloud.db.patch('profiles/' + p.uid, { level: lv, area: ar, rec: rc }).then(function () { p.level = lv; p.area = ar; p.rec = rc; });
+          pr.then(function () { return Cloud.db.set('jobs/' + jid + '/apps/' + p.uid, { uid: p.uid, name: p.name, email: String((me() || {}).email || ''), level: lv, area: ar, rec: rc, msg: U.$('#ap-m', b).value.trim(), at: Date.now() }); })
             .then(function () { A.closeSheet(); U.toast('Application sent', 2500); }, function (e) { U.$('#ap-e', b).textContent = errText(e); });
         });
       };
@@ -338,11 +352,33 @@
       Cloud.db.query('jobs/' + jid, 'apps', [], null, 40).then(function (as) {
         return Promise.all(as.map(function (a) { return Cloud.db.get('profiles/' + a.uid).then(function (p) { a.prof = p; return a; }, function () { return a; }); }));
       }).then(function (as) {
-        as.sort(function (a, c) { return score(c.prof) - score(a.prof); });
-        U.$('#ap-l', b).innerHTML = as.length ? as.map(function (a) { return '<div class="list-item" style="flex-wrap:wrap"><div class="grow"><b>' + U.esc(a.name) + '</b><small>' + U.esc(a.level || '') + '</small>' + (a.prof && a.prof.rN ? '<small>' + stars(score(a.prof)) + ' ' + score(a.prof).toFixed(1) + '</small>' : '') + (a.msg ? '<small style="white-space:normal">' + U.esc(a.msg) + '</small>' : '') + '</div><button class="btn small ghost" data-pv="' + a.uid + '">Open</button><button class="btn small" data-hire="' + U.esc(a.email) + '" data-nm="' + U.esc(a.name) + '">Hire</button></div>'; }).join('') : '<p class="hint">No applicants yet.</p>';
+        function pts(a) { var r = a.rec || (a.prof && a.prof.rec) || {}, st3 = a.prof && a.prof.rN ? score(a.prof) : 0; return (+r.s || 0) * 4 + st3 * 6 + (a.level ? 2 : 0); }
+        as.sort(function (a, c) { return pts(c) - pts(a); });
+        U.$('#ap-l', b).innerHTML = as.length ? as.map(function (a, i) {
+          var r = a.rec || (a.prof && a.prof.rec) || null;
+          return '<div class="card" style="margin:0 0 8px;border-left:4px solid #6A3FC0"><div class="row" style="justify-content:space-between"><b>#' + (i + 1) + ' ' + U.esc(a.name) + '</b><span class="pill">' + pts(a).toFixed(0) + ' pts</span></div>' +
+            '<small style="display:block">' + U.esc(a.area || 'Location not given') + ' · ' + U.esc(a.level || 'Level not given') + '</small>' +
+            '<div style="margin:4px 0">' + recTxt(r) + (a.prof && a.prof.rN ? ' · ' + stars(score(a.prof)) + ' ' + score(a.prof).toFixed(1) : '') + '</div>' + (a.msg ? '<small style="white-space:normal;display:block">' + U.esc(a.msg) + '</small>' : '') +
+            '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn small ghost" data-pv="' + a.uid + '">Open</button><button class="btn small ghost" data-inv="' + a.uid + '" data-nm="' + U.esc(a.name) + '">Invite to interview</button><button class="btn small" data-hire="' + U.esc(a.email) + '" data-nm="' + U.esc(a.name) + '">Hire</button></div></div>';
+        }).join('') : '<p class="hint">No applicants yet.</p>';
         U.$$('[data-pv]', b).forEach(function (x) { x.onclick = function () { profileSheet(x.getAttribute('data-pv')); }; });
         U.$$('[data-hire]', b).forEach(function (x) { x.onclick = function () { hireSheet(x.getAttribute('data-nm'), x.getAttribute('data-hire')); }; });
+        U.$$('[data-inv]', b).forEach(function (x) { x.onclick = function () { inviteSheet(jid, x.getAttribute('data-inv'), x.getAttribute('data-nm')); }; });
       }, function (e) { U.$('#ap-l', b).innerHTML = '<p class="err">' + U.esc(errText(e)) + '</p>'; });
+    });
+  }
+
+  /* interview invite: the job stays open */
+  function inviteSheet(jid, uid, name) {
+    var j = (JB.mine || []).filter(function (x) { return x.id === jid; })[0] || {};
+    A.sheet('<h2>Invite ' + U.esc(name) + ' to an interview</h2><p class="mute">They get it in their bell. Your job stays open for other people.</p><label class="f">When and where</label><textarea class="in" id="iv-m" maxlength="200" style="min-height:70px" placeholder="Tuesday 10am at my shop, Gikomba"></textarea><div class="err" id="iv-e"></div><button class="btn block" id="iv-go" style="margin-top:8px">Send invite</button>', function (b) {
+      U.$('#iv-go', b).onclick = function () {
+        var m = U.$('#iv-m', b).value.trim(); if (!m) { U.$('#iv-e', b).textContent = 'Say when and where.'; return; }
+        guard(function () {
+          Cloud.db.set('invites/' + jid + '__' + uid, { from: me().uid, to: uid, job: jid, title: j.title || '', biz: j.name || '', msg: m, at: Date.now() })
+            .then(function () { A.closeSheet(); U.toast('Invite sent', 2500); }, function (e) { U.$('#iv-e', b).textContent = errText(e); });
+        });
+      };
     });
   }
 
@@ -411,6 +447,12 @@
       U.$$('[data-pv]', root).forEach(function (b) { b.onclick = function () { profileSheet(b.getAttribute('data-pv')); }; });
       U.$$('[data-ap]', root).forEach(function (b) { b.onclick = function () { applySheet(b.getAttribute('data-ap')); }; });
       U.$$('[data-apps]', root).forEach(function (b) { b.onclick = function () { appsSheet(b.getAttribute('data-apps')); }; });
+      U.$$('[data-jfill]', root).forEach(function (b) { b.onclick = function () {
+        var j = (JB.mine || []).filter(function (x) { return x.id === b.getAttribute('data-jfill'); })[0]; if (!j) return;
+        var f = (+j.filled || 0) + 1, done = f >= (+j.slots || 1), o = { filled: f, closed: done };
+        Cloud.db.patch('jobs/' + j.id, o).then(function () { U.toast(done ? 'All slots filled. The post is closed.' : f + ' of ' + (j.slots || 1) + ' filled', 3000); loadJobs(); }, function (e) { U.toast(errText(e), 3500); });
+      }; });
+      U.$$('[data-jren]', root).forEach(function (b) { b.onclick = function () { Cloud.db.patch('jobs/' + b.getAttribute('data-jren'), { exp: Date.now() + 30 * 86400000, closed: false }).then(function () { U.toast('Kept for 30 more days', 2500); loadJobs(); }, function (e) { U.toast(errText(e), 3500); }); }; });
       U.$$('[data-jdel]', root).forEach(function (b) { b.onclick = function () { A.confirm('Delete this job post?', '', 'Delete', function () { Cloud.db.del('jobs/' + b.getAttribute('data-jdel')).then(loadJobs); }, true); }; });
       var pe = U.$('[data-prof]', root); if (pe) pe.onclick = profEdit;
       var jl = U.$('#jb-login', root); if (jl) jl.onclick = function () { A.go('more'); };
@@ -440,9 +482,13 @@
     jobs.push(Cloud.myGrants().then(function (gs) { gs.forEach(function (g) { if (g.pending) add({ id: 'h:' + g.id + ':' + g.at, kind: 'hire', g: g, title: (g.bizName || g.name || 'A boss') + ' wants you to work for them', body: 'Shops: ' + (g.shops || []).map(function (s) { return (g.names || {})[s] || s; }).join(', ') + '. If you say yes, you become their shopkeeper.', act: true }); }); }, function () { /* not verified or no cloud */ }));
     jobs.push(Cloud.ownerGrants().then(function (gs) { gs.forEach(function (g) { if (g.ans === 'yes' && !g.pending) add({ id: 'y:' + g.id + ':' + g.at, kind: 'ans', title: g.name + ' said yes', body: g.email + ' can now run the shops you gave.' }); if (g.ans === 'no' && !g.pending) add({ id: 'n:' + g.id + ':' + g.at, kind: 'ans', title: g.name + ' said no', body: 'You can remove the request under Team and shops.' }); }); }, function () { /* ignore */ }));
     jobs.push(Cloud.db.query(null, 'warnings', [['to', 'EQUAL', u.uid]], null, 15).then(function (ws) { ws.forEach(function (w) { add({ id: 'w:' + w.id, kind: 'warn', title: '⚠️ Warning from Chil', body: w.msg, at: w.at }); }); }, function () { /* ignore */ }));
+    // my job is about to end
+    jobs.push(Cloud.db.query(null, 'jobs', [['uid', 'EQUAL', u.uid]], null, 20).then(function (js) { js.forEach(function (j) { var d = Math.ceil((j.exp - Date.now()) / 86400000); if (!j.closed && d <= 5 && d >= 0) add({ id: 'je:' + j.id + ':' + String(j.exp).slice(0, 8), kind: 'app', title: 'Your job "' + j.title + '" ends in ' + d + (d === 1 ? ' day' : ' days'), body: 'Open Jobs and tap "Keep 30 more days" if you still need someone.', tabto: 'jobs', at: Date.now() }); }); }, function () { /* ignore */ }));
+    // an interview invite for me
+    jobs.push(Cloud.db.query(null, 'invites', [['to', 'EQUAL', u.uid]], null, 10).then(function (is) { is.forEach(function (v) { add({ id: 'iv:' + v.id, kind: 'app', title: (v.biz || 'A boss') + ' invites you to an interview', body: (v.title ? v.title + '. ' : '') + (v.msg || ''), tabto: 'jobs', at: v.at }); }); }, function () { /* ignore */ }));
     // someone applied for my job
     jobs.push(Cloud.db.query(null, 'jobs', [['uid', 'EQUAL', u.uid]], null, 10).then(function (js) {
-      return Promise.all(js.filter(function (j) { return j.exp > Date.now(); }).map(function (j) {
+      return Promise.all(js.filter(function (j) { return isOpen(j); }).map(function (j) {
         return Cloud.db.query('jobs/' + j.id, 'apps', [], ['at', true], 15).then(function (as) { as.forEach(function (a) { add({ id: 'a:' + j.id + ':' + a.uid, kind: 'app', title: a.name + ' applied for ' + j.title, body: (a.level ? a.level + '. ' : '') + (a.msg || ''), tabto: 'jobs', at: a.at }); }); });
       }));
     }, function () { /* ignore */ }));
@@ -528,13 +574,13 @@
     var cfg = autoCfg();
     A.screen('', '<div class="pad"><button class="btn ghost" data-x="back">‹ Back</button><h2>Admin</h2><p class="hint">Only you see this. You see reports and Socials only. Nobody\'s business records, money or stock are visible here.</p>' +
       '<label class="chk"><input type="checkbox" id="ad-auto"' + (cfg.on ? ' checked' : '') + '> Send a warning automatically when I remove a post</label><textarea class="in" id="ad-msg" style="min-height:60px">' + U.esc(cfg.msg) + '</textarea>' +
-      '<div class="seg" style="margin-top:10px"><button data-at="rep" class="on">Reports</button><button data-at="sus">Suspended</button><button data-at="ppl">People</button></div><div id="ad-body"><div class="dots"><i></i><i></i><i></i></div></div></div>', function (root) {
+      '<div class="seg" style="margin-top:10px"><button data-at="rep" class="on">Reports</button><button data-at="sus">Suspended</button><button data-at="ppl">People</button><button data-at="cln">Clean-up</button></div><div id="ad-body"><div class="dots"><i></i><i></i><i></i></div></div></div>', function (root) {
       U.$('[data-x=back]', root).onclick = A.clearScreen;
       var tab = 'rep';
       function saveCfg() { jset(AUTO, { on: U.$('#ad-auto', root).checked, msg: U.$('#ad-msg', root).value.trim() || TPL[0] }); }
       U.$('#ad-auto', root).onchange = saveCfg; U.$('#ad-msg', root).onchange = saveCfg;
       U.$$('[data-at]', root).forEach(function (b) { b.onclick = function () { tab = b.getAttribute('data-at'); U.$$('[data-at]', root).forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); }; });
-      function draw() { tab === 'rep' ? drawReports() : tab === 'ppl' ? drawPeople() : drawSus(); }
+      function draw() { tab === 'rep' ? drawReports() : tab === 'ppl' ? drawPeople() : tab === 'cln' ? drawClean() : drawSus(); }
       function drawReports() {
         var box = U.$('#ad-body', root);
         Cloud.db.query(null, 'reports', [], ['at', true], 80).then(function (rs) {
@@ -556,6 +602,24 @@
         }, function (e) { box.innerHTML = '<p class="err">' + U.esc(errText(e)) + '</p>'; });
       }
 
+      /* finished job posts wait here until you delete them all at once, so they do not take space in the cloud */
+      function drawClean() {
+        var box = U.$('#ad-body', root);
+        Cloud.db.query(null, 'jobs', [], ['at', true], 300).then(function (js) {
+          var dead = js.filter(function (j) { return j.closed || j.exp <= Date.now(); });
+          box.innerHTML = '<div class="card"><b>' + dead.length + ' finished job post' + (dead.length === 1 ? '' : 's') + '</b><p class="hint">Filled or ended jobs. Delete them in one go, or untick the ones to keep.</p>' +
+            dead.map(function (j) { return '<label class="chk"><input type="checkbox" data-cj="' + j.id + '" checked> ' + U.esc(j.title) + ' · ' + U.esc(j.name || '') + ' <small class="mute">' + (j.closed ? 'filled' : 'ended') + '</small></label>'; }).join('') +
+            (dead.length ? '<button class="btn block" id="cj-go" style="margin-top:10px">Delete ticked</button>' : '') + '</div>';
+          var go = U.$('#cj-go', box); if (!go) return;
+          go.onclick = function () {
+            var ids = U.$$('[data-cj]', box).filter(function (x) { return x.checked; }).map(function (x) { return x.getAttribute('data-cj'); });
+            if (!ids.length) return; go.disabled = true; go.textContent = 'Deleting…';
+            var chain = Promise.resolve();
+            ids.forEach(function (id) { chain = chain.then(function () { return Cloud.db.query('jobs/' + id, 'apps', [], null, 200).then(function (as) { return Promise.all(as.map(function (a) { return Cloud.db.del('jobs/' + id + '/apps/' + a.id).then(function () { return Cloud.db.del('invites/' + id + '__' + a.id).catch(function () { /* none */ }); }); })); }).then(function () { return Cloud.db.del('jobs/' + id); }); }); });
+            chain.then(function () { U.toast(ids.length + ' deleted', 2500); drawClean(); }, function (e) { U.toast(errText(e), 3500); drawClean(); });
+          };
+        }, function (e) { box.innerHTML = '<p class="err">' + U.esc(errText(e)) + '</p>'; });
+      }
       function drawPeople() {
         var box = U.$('#ad-body', root);
         box.innerHTML = '<div class="dots"><i></i><i></i><i></i></div>';

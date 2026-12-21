@@ -242,6 +242,29 @@
   O.owedToMe = function () { return C.A.debtTotals('owed').open; };
   O.iOwe = function () { return C.A.debtTotals('owe').open; };
   O.all = function () { return O.range('0000-00-00', '9999-12-31'); };
+  /* Record-keeping score out of 10: the days with a real record, out of the days the person works, over the last 30 days
+     (or since their first record). Real records only: tagged payments, sales, restocks, cash entries and personal entries. */
+  O.recScore = function () {
+    var D = S.D, has = {}, first = '', i;
+    function mark(d) { if (d && /^\d{4}-\d\d-\d\d$/.test(d)) { has[d] = 1; if (!first || d < first) first = d; } }
+    (D.tx || []).forEach(function (x) { if (x.conf || x.tag || x.bucket) mark(x.date); });
+    Object.keys((D.ops && D.ops.days) || {}).forEach(function (d) { if (D.ops.days[d].sales && D.ops.days[d].sales.length) mark(d); });
+    ((D.ops && D.ops.moves) || []).forEach(function (x) { mark(x.date); });
+    Object.keys((D.cash && D.cash.days) || {}).forEach(mark);
+    ((D.cash && D.cash.used) || []).forEach(function (x) { mark(x.date); });
+    (D.personal || []).forEach(function (x) { mark(x.date); });
+    var rest = (D.settings && D.settings.restDays) || [], today = U.todayISO(), start = U.addDays(today, -29);
+    if (!first) return { s: 0, kept: 0, days: 0, streak: 0 };
+    if (first > start) start = first;
+    var kept = 0, days = 0, d;
+    for (d = start; d <= today; d = U.addDays(d, 1)) {
+      if (rest.indexOf(new Date(d + 'T00:00:00').getDay()) >= 0) continue;
+      days++; if (has[d]) kept++;
+    }
+    var streak = 0; d = has[today] ? today : U.addDays(today, -1);
+    for (i = 0; i < 400; i++) { if (rest.indexOf(new Date(d + 'T00:00:00').getDay()) >= 0) { d = U.addDays(d, -1); continue; } if (has[d]) { streak++; d = U.addDays(d, -1); } else break; }
+    return { s: days ? Math.round(kept * 100 / days) / 10 : 0, kept: kept, days: days, streak: streak };
+  };
   O.years = function () { var y = {}; O.months().forEach(function (k) { y[k.slice(0, 4)] = 1; }); return Object.keys(y).sort(); };
   O.hasData = function () { var o = D(); return o.items.length || o.exp.length || Object.keys(o.days).length; };
 })();
