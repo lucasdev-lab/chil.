@@ -156,8 +156,8 @@
     if (!Cloud.canPost()) { U.toast('Posting in the feed is for Fiba posters only. You can still read, react and comment.', 4000); return; }
     guard(function () {
       var photo = '';
-      A.sheet('<h2>New post</h2><p class="mute">What happened in your day or business? It stays for 7 days. One post a day.</p><textarea class="in" id="np-t" maxlength="500" style="min-height:100px" placeholder="Write here"></textarea><div id="np-pv"></div>' +
-        '<div class="row" style="margin-top:8px"><label class="btn ghost grow" style="margin:0">Add a photo<input type="file" id="np-f" accept="image/*" style="display:none"></label></div><div class="err" id="np-e"></div><button class="btn block" id="np-go" style="margin-top:8px">Post</button>', function (b) {
+      A.sheet('<h2>New post</h2><p class="mute">What happened in your day or business? One post a day.</p><textarea class="in" id="np-t" maxlength="500" style="min-height:100px" placeholder="Write here"></textarea><div id="np-pv"></div>' +
+        '<div class="row" style="margin-top:8px"><label class="btn ghost grow" style="margin:0">Add a photo<input type="file" id="np-f" accept="image/*" style="display:none"></label></div><label class="f">How long it stays</label><select class="in" id="np-d"><option value="1">1 day</option><option value="7" selected>7 days</option><option value="30">30 days</option><option value="365">Until I remove it</option></select><label class="chk"><input type="checkbox" id="np-p"> Pin it at the top</label><div class="err" id="np-e"></div><button class="btn block" id="np-go" style="margin-top:8px">Post</button>', function (b) {
         U.$('#np-f', b).onchange = function () { var f = this.files[0]; if (!f) return; shrink(f, function (d) { photo = d; U.$('#np-pv', b).innerHTML = d ? '<img class="sc-img" alt="" src="' + d + '">' : '<p class="err">That photo could not be used.</p>'; }); };
         U.$('#np-go', b).onclick = function () {
           var t = U.$('#np-t', b).value.trim(), e = U.$('#np-e', b);
@@ -165,7 +165,7 @@
           e.textContent = 'Posting...';
           ensureProfile().then(function (p) {
             var id = me().uid + '__' + dayKey(), now = Date.now();
-            return Cloud.db.create('posts', id, { uid: me().uid, name: p.name, role: role(), text: t, photo: photo, at: now, exp: now + WEEK, day: dayKey(), likes: 0, comments: 0, shares: 0, views: 0, reports: 0 });
+            return Cloud.db.create('posts', id, { uid: me().uid, name: p.name, role: role(), text: t, photo: photo, at: now, exp: now + (parseInt(U.$('#np-d', b).value, 10) || 7) * 86400000, pin: !!U.$('#np-p', b).checked, day: dayKey(), likes: 0, comments: 0, shares: 0, views: 0, reports: 0 });
           }).then(function () { A.closeSheet(); U.toast('Posted', 2000); st.tab = 'feed'; loadFeed(); }, function (er) {
             e.textContent = /ALREADY_EXISTS|exists|PERMISSION/.test(String(er.code || er.message)) ? 'You already posted today. Come back tomorrow.' : errText(er);
           });
@@ -430,10 +430,12 @@
   /* ---------- the Socials tab ---------- */
   A.V.soc = {
     html: function () {
-      var h = '<h1 class="page-title">Socials</h1><div class="seg"><button data-st="feed" class="' + (st.tab === 'feed' ? 'on' : '') + '">Feed</button><button data-st="jobs" class="' + (st.tab === 'jobs' ? 'on' : '') + '">Jobs</button></div>';
+      var h = '<h1 class="page-title">Fiba Magazine</h1><div class="seg"><button data-st="feed" class="' + (st.tab === 'feed' ? 'on' : '') + '">Magazine</button><button data-st="jobs" class="' + (st.tab === 'jobs' ? 'on' : '') + '">Jobs</button></div>';
+      if (st.tab !== 'jobs' && C.Fiba && !st.err) { if (!st.posts && ok()) loadFeed(); return h + C.Fiba.html(); }
       return h + (st.tab === 'jobs' ? jobsHtml() : feedHtml());
     },
     mount: function (root) {
+      if (C.Fiba && st.tab !== 'jobs') C.Fiba.mount(root);
       U.$$('[data-st]', root).forEach(function (b) { b.onclick = function () { st.tab = b.getAttribute('data-st'); if (st.tab === 'jobs') { JB.prof = JB.prof || null; loadJobs(); } else loadFeed(); A.refresh(); }; });
       U.$$('[data-like]', root).forEach(function (b) { b.onclick = function () { react(b.getAttribute('data-like')); }; });
       U.$$('[data-em]', root).forEach(function (b) { b.onclick = function () { emojiSheet(b.getAttribute('data-em')); }; });
@@ -461,6 +463,11 @@
       if (!st.loaded) { st.loaded = true; if (st.tab === 'jobs') loadJobs(); else loadFeed(); }
     }
   };
+  Soc.posts = function () { return st.posts || []; };
+  Soc.postHtml = postHtml;
+  Soc.tab = function () { return st.tab; };
+  Soc.myName = function () { try { return myName(); } catch (e) { return 'Someone'; } };
+  Soc.wire = function (scope) { A.V.soc.mount(scope); };
   var origGo = A.go;
   A.go = function (tab, silent) { if (tab === 'soc') { st.loaded = false; st.posts = st.tab === 'feed' ? null : st.posts; } return origGo.apply(this, arguments); };
   Soc.state = st; Soc.hire = hireSheet; Soc.rank = rank;

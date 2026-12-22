@@ -1,0 +1,228 @@
+/* Chil: Fiba Magazine. One card per listed company, a company page, the mixed ranking, views, likes, comments and searches.
+   Company figures come from data/market.json, which a scheduled job on GitHub refreshes. Counters live in Firebase (mstats). */
+(function () {
+  var C = window.Chil, U = C.U, A = C.A, Cloud = C.Cloud, Soc = A.Soc, S = C.Store;
+  var F = C.Fiba = { data: null, stats: {}, q: '', ex: 'all', shown: 12, err: '', loading: false, loaded: false };
+  var STEP = 12;
+
+  function jget(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+  function jset(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } }
+  function ok() { return Cloud && Cloud.enabled && Cloud.enabled() && Cloud.signedIn(); }
+  function esc(s) { return U.esc(s == null ? '' : String(s)); }
+  function dayKey(off) { var d = U.todayISO(); if (off) d = U.addDays(d, off); return d.replace(/-/g, ''); }
+  function sampleOn() { return jget('chil.fm.sample', 0) === 1; }
+
+  /* ---------- loading ---------- */
+  F.load = function (force) {
+    if (F.loading || (F.loaded && !force)) return;
+    F.loading = true;
+    var url = (sampleOn() ? 'data/market-sample.json' : 'data/market.json') + '?d=' + dayKey(0);
+    fetch(url, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('none'); return r.json(); }).then(function (j) {
+      j.companies = (j.companies || []).filter(function (c) { return c && c.id && c.name; }); j.news = j.news || []; j.exchanges = j.exchanges || {};
+      F.data = j; F.err = '';
+    }, function () { F.data = { companies: [], news: [], exchanges: {} }; F.err = 'none'; }).then(function () {
+      return ok() ? Cloud.db.query(null, 'mstats', [], null, 400).then(function (rows) { var m = {}; rows.forEach(function (r) { m[r.id] = r; }); F.stats = m; }, function () { /* counters are optional */ }) : null;
+    }).then(function () { F.loading = false; F.loaded = true; F.cache = null; if (A.st.tab === 'soc' && Soc.tab() === 'feed') A.refresh(); });
+  };
+  F.reload = function () { F.loaded = false; F.cache = null; F.shown = STEP; F.load(true); };
+
+  /* ---------- the mixed order ---------- */
+  function seeded(seed) { var s = 7; for (var i = 0; i < seed.length; i++) s = (s * 31 + seed.charCodeAt(i)) >>> 0; return s; }
+  function st(c) { return F.stats[c.id] || {}; }
+  function order() {
+    if (F.cache) return F.cache;
+    var cs = (F.data && F.data.companies) || [], d0 = 'v_' + dayKey(0), d1 = 'v_' + dayKey(-1), now = Date.now(), mV = 1, mE = 1, mS = 1;
+    cs.forEach(function (c) { var s = st(c); c._v = (s[d0] || 0) + 0.5 * (s[d1] || 0); c._e = (s.likes || 0) + 2 * (s.comments || 0); c._s = s.searches || 0; mV = Math.max(mV, c._v); mE = Math.max(mE, c._e); mS = Math.max(mS, c._s); });
+    cs.forEach(function (c) {
+      var age = c.added ? Math.max(0, (now - new Date(c.added + 'T00:00:00').getTime()) / 86400000) : 99;
+      c._hot = 0.5 * c._v / mV + 0.3 * c._e / mE + 0.2 * c._s / mS + Math.max(0, 1 - age / 5) * 0.8;   // new cards get a boost for 5 days, fading
+      c._r = seeded(dayKey(0) + c.id);
+    });
+    var H = cs.slice().sort(function (a, b) { return b._hot - a._hot; });
+    var P = cs.slice().sort(function (a, b) { var x = a.pb > 0 ? a.pb : 1e9, y = b.pb > 0 ? b.pb : 1e9; return x - y; });
+    var M = cs.slice().sort(function (a, b) { return a._r - b._r; });
+    var used = {}, out = [], pat = [H, P, H, P, M], i = 0, guard = 0;
+    function take(l) { for (var k = 0; k < l.length; k++) if (!used[l[k].id]) { used[l[k].id] = 1; return l[k]; } return null; }
+    while (out.length < cs.length && guard++ < cs.length * 6) { var c = take(pat[i % pat.length]) || take(H); i++; if (c) out.push(c); }
+    // where it stands on its own exchange by PB (1 = cheapest)
+    var by = {}; P.forEach(function (c) { if (c.pb > 0) { by[c.ex] = (by[c.ex] || 0) + 1; c._rank = by[c.ex]; } else c._rank = 0; });
+    F.cache = out; return out;
+  }
+  F.order = order;
+  function pinned() { return (Soc.posts() || []).filter(function (p) { return p.pin; }); }
+  function notices() { return (Soc.posts() || []).filter(function (p) { return !p.pin; }); }
+  // the cards, with news after every 4th card and your notices after card 2, 5, 11, 17 ...
+  function sequence() {
+    var cards = order().filter(function (c) { return F.ex === 'all' || c.ex === F.ex; }), news = ((F.data && F.data.news) || []).filter(function (n) { return F.ex === 'all' || n.ex === F.ex; }).slice().sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+    var ns = notices(), seq = [], ni = 0, nn = 0, nextAt = [2, 5], k;
+    pinned().forEach(function (p) { seq.push({ k: 'note', p: p }); });
+    cards.forEach(function (c, idx) {
+      seq.push({ k: 'co', c: c });
+      if ((idx + 1) % 4 === 0 && ni < news.length) seq.push({ k: 'news', n: news[ni++] });
+      var at = nn < nextAt.length ? nextAt[nn] : 11 + (nn - 2) * 6;
+      if (idx + 1 === at && nn < ns.length) { seq.push({ k: 'note', p: ns[nn++] }); }
+      else if (idx + 1 === at) nn++;
+    });
+    while (ni < news.length && seq.length < 40) seq.push({ k: 'news', n: news[ni++] });
+    return seq;
+  }
+
+  /* ---------- cards ---------- */
+  function exOf(id) { var e = (F.data && F.data.exchanges || {})[id] || {}; return { name: e.name || id, color: e.color || '#6b7686' }; }
+  function nf(n) { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n); }
+  function liked(id) { return (jget('chil.fm.liked', {}))[id]; }
+  function ago(iso) { var t = new Date(iso).getTime(); if (!t) return ''; var m = Math.max(1, Math.round((Date.now() - t) / 60000)); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; }
+  function line(c) {
+    var e = exOf(c.ex).name;
+    if (c._rank && c._rank <= 5) return '#' + c._rank + ' lowest PB on the ' + e + ' exchange' + (c.pb < 1 ? ', below its book value' : '');
+    return (c.sector ? c.sector + ' · ' : '') + e;
+  }
+  function coHtml(c) {
+    var s = st(c), x = exOf(c.ex), pb = c.pb > 0 ? (+c.pb).toFixed(2) : '–';
+    return '<div class="fm-card" data-fc="' + esc(c.id) + '" style="--c:' + esc(x.color) + '"><div class="fm-hd"><div class="fm-av">' + esc((c.name || '?').charAt(0)) + '</div><div class="fm-nm"><b>' + esc(c.name) + '</b><small>' + esc(x.name) + (c.sym ? ' · ' + esc(c.sym) : '') + '</small></div></div>' +
+      '<div class="fm-hero"><b>' + pb + '</b><span>PB ratio</span></div><div class="fm-line">' + esc(line(c)) + '</div>' +
+      '<div class="fm-grid"><div><small>PE</small><b>' + (c.pe > 0 ? (+c.pe).toFixed(1) : '–') + '</b></div><div><small>Market cap</small><b>' + esc(c.cap || '–') + '</b></div><div><small>Loans</small><b>' + esc(c.debt || '–') + '</b></div><div><small>Profit this year</small><b>' + esc(c.profit || '–') + '</b></div></div>' +
+      '<div class="fm-ft"><span>👁 ' + nf(s.views) + '</span><button class="fm-lk' + (liked(c.id) ? ' on' : '') + '" data-flk="' + esc(c.id) + '">♥ ' + nf(s.likes) + '</button><button class="fm-lk" data-fo="' + esc(c.id) + '">💬 ' + nf(s.comments) + '</button><button class="fm-more" data-fo="' + esc(c.id) + '">View more ›</button></div></div>';
+  }
+  function newsHtml(n) {
+    var co = ((F.data && F.data.companies) || []).filter(function (c) { return c.id === n.co; })[0];
+    return '<div class="fm-card fm-news"><span class="fm-tag">NEWS</span><b class="fm-nt">' + esc(n.t) + '</b>' + (n.body ? '<div class="fm-line" style="font-style:normal">' + esc(n.body) + '</div>' : '') +
+      '<div class="fm-src">' + (co ? esc(co.name) + ' · ' : '') + 'Source: ' + (n.url ? '<a href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(n.src || 'link') + '</a>' : esc(n.src || '')) + ' · ' + esc(ago(n.at)) + '</div></div>';
+  }
+  function itemHtml(it) {
+    if (it.k === 'co') return coHtml(it.c);
+    if (it.k === 'news') return newsHtml(it.n);
+    return '<div class="fm-note"><small class="fm-from">' + (it.p.pin ? '📌 ' : '') + 'From Fiba</small>' + Soc.postHtml(it.p) + '</div>';
+  }
+  function listHtml(from, to) {
+    var q = F.q.trim().toLowerCase(), seq;
+    if (q) seq = order().filter(function (c) { return (c.name + ' ' + (c.sym || '') + ' ' + (c.sector || '')).toLowerCase().indexOf(q) >= 0; }).map(function (c) { return { k: 'co', c: c }; });
+    else seq = F.seq;
+    F.total = seq.length;
+    return seq.slice(from, to).map(itemHtml).join('');
+  }
+
+  /* ---------- the Magazine tab ---------- */
+  F.html = function () {
+    F.load();
+    var d = F.data, h = '<div class="fm">';
+    if (!d) return h + '<div class="dots"><i></i><i></i><i></i></div></div>';
+    var exs = Object.keys(d.exchanges || {});
+    h += '<div class="fm-bar"><input class="in" id="fm-q" type="search" placeholder="Search companies" value="' + esc(F.q) + '"></div>';
+    h += '<div class="fm-chips"><button class="fm-chip' + (F.ex === 'all' ? ' on' : '') + '" data-fx="all">All</button>' + exs.map(function (e) { return '<button class="fm-chip' + (F.ex === e ? ' on' : '') + '" data-fx="' + esc(e) + '">' + esc(d.exchanges[e].name || e) + '</button>'; }).join('') + '</div>';
+    if (d.sample) h += '<p class="fm-from" style="text-align:center">SAMPLE DATA. These companies and numbers are made up.</p>';
+    if (F.err === 'none' || !d.companies.length) {
+      h += '<div class="fm-card"><b>Market data is not connected yet</b><div class="fm-line" style="font-style:normal">Company cards appear here once the market job has run and data/market.json exists.</div></div>';
+      if (Soc.posts() && Soc.posts().length) h += notices().concat(pinned()).map(function (p) { return itemHtml({ k: 'note', p: p }); }).join('');
+    } else {
+      F.seq = sequence();
+      if (F.q.trim()) F.shown = 1e9;
+      h += '<div id="fm-list">' + listHtml(0, F.q.trim() ? 1e9 : F.shown) + '</div>';
+      if (!F.q.trim() && F.total > F.shown) h += '<div id="fm-end" class="fm-end"><button class="btn ghost small" id="fm-ld">Show more</button></div>';
+    }
+    if (d.updated) h += '<p class="fm-from" style="text-align:center">Figures updated ' + esc(ago(d.updated)) + '. Source: the market job.</p>';
+    if (Cloud.isAdmin && Cloud.isAdmin()) h += '<div style="text-align:center"><button class="lnk" id="fm-sm">' + (sampleOn() ? 'Use real data' : 'Preview with sample data') + '</button></div>';
+    return h + '</div>';
+  };
+
+  /* views: a card counts when it has been on screen for a second. Counts go to Firebase in batches. */
+  var queue = {}, seenToday = null, io = null, flushT = null;
+  function seenKey() { return 'chil.fm.seen.' + dayKey(0); }
+  function queueView(id) {
+    if (!ok()) return; seenToday = seenToday || jget(seenKey(), {});
+    if (seenToday[id]) return; seenToday[id] = 1; jset(seenKey(), seenToday);
+    queue[id] = (queue[id] || 0) + 1; var s = F.stats[id] = F.stats[id] || {}; s.views = (s.views || 0) + 1; s['v_' + dayKey(0)] = (s['v_' + dayKey(0)] || 0) + 1;
+  }
+  function addCount(id, field, n) {
+    if (!ok()) return; var q = queue.__x = queue.__x || {}; q[id] = q[id] || {}; q[id][field] = (q[id][field] || 0) + n;
+  }
+  F.flush = function () {
+    if (!ok()) return;
+    var w = [], ids = Object.keys(queue).filter(function (k) { return k !== '__x'; }), x = queue.__x || {}, all = {};
+    ids.forEach(function (id) { all[id] = all[id] || {}; all[id].views = queue[id]; all[id]['v_' + dayKey(0)] = queue[id]; });
+    Object.keys(x).forEach(function (id) { all[id] = all[id] || {}; Object.keys(x[id]).forEach(function (f) { all[id][f] = (all[id][f] || 0) + x[id][f]; }); });
+    Object.keys(all).forEach(function (id) { var inc = {}; Object.keys(all[id]).forEach(function (f) { if (all[id][f]) inc[f] = all[id][f]; }); if (Object.keys(inc).length) w.push({ path: 'mstats/' + id, inc: inc }); });
+    queue = {}; if (!w.length) return;
+    for (var i = 0; i < w.length; i += 20) Cloud.db.commit(w.slice(i, i + 20)).catch(function () { /* counters are not important */ });
+  };
+  document.addEventListener('visibilitychange', function () { if (document.hidden) F.flush(); });
+  setInterval(function () { F.flush(); }, 120000);
+
+  function watch(scope) {
+    if (!('IntersectionObserver' in window)) return;
+    io = io || new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        var el = e.target;
+        if (e.isIntersecting) { el._t = setTimeout(function () { queueView(el.getAttribute('data-fc')); }, 1000); }
+        else if (el._t) { clearTimeout(el._t); el._t = null; }
+      });
+    }, { threshold: 0.6 });
+    scope.querySelectorAll('[data-fc]').forEach(function (el) { if (!el._w) { el._w = 1; io.observe(el); } });
+  }
+
+  /* ---------- wiring ---------- */
+  function wireCards(scope) {
+    U.$$('[data-flk]', scope).forEach(function (b) { if (b._w) return; b._w = 1; b.onclick = function (e) { e.stopPropagation(); like(b.getAttribute('data-flk'), b); }; });
+    U.$$('[data-fo]', scope).forEach(function (b) { if (b._w) return; b._w = 1; b.onclick = function () { F.open(b.getAttribute('data-fo')); }; });
+    watch(scope);
+  }
+  function like(id, btn) {
+    if (!ok()) { U.toast('Log in to the cloud to like.', 3000); return; }
+    var m = jget('chil.fm.liked', {}), on = !m[id]; if (on) m[id] = 1; else delete m[id]; jset('chil.fm.liked', m);
+    var s = F.stats[id] = F.stats[id] || {}; s.likes = Math.max(0, (s.likes || 0) + (on ? 1 : -1)); addCount(id, 'likes', on ? 1 : -1);
+    if (btn) { btn.classList.toggle('on', on); btn.textContent = '♥ ' + nf(s.likes); }
+    F.cache = null;
+  }
+  F.mount = function (root) {
+    var q = U.$('#fm-q', root);
+    if (q) q.oninput = function () {
+      F.q = q.value; F.shown = STEP; var box = U.$('#fm-list', root); if (!box) return;
+      clearTimeout(F._qt); F._qt = setTimeout(function () { F.seq = F.seq || sequence(); box.innerHTML = listHtml(0, F.q.trim() ? 1e9 : STEP); wireCards(box); if (Soc.wire) Soc.wire(box); }, 200);
+    };
+    U.$$('[data-fx]', root).forEach(function (b) { b.onclick = function () { F.ex = b.getAttribute('data-fx'); F.shown = STEP; A.refresh(); }; });
+    var sm = U.$('#fm-sm', root); if (sm) sm.onclick = function () { jset('chil.fm.sample', sampleOn() ? 0 : 1); F.reload(); A.refresh(); };
+    var box = U.$('#fm-list', root); if (box) wireCards(box);
+    var ld = U.$('#fm-ld', root);
+    function more() {
+      var from = F.shown; F.shown += STEP; var box2 = U.$('#fm-list', root); if (!box2) return;
+      var tmp = document.createElement('div'); tmp.innerHTML = listHtml(from, F.shown); while (tmp.firstChild) box2.appendChild(tmp.firstChild);
+      wireCards(box2); if (Soc.wire) Soc.wire(box2);
+      if (F.total <= F.shown) { var e = U.$('#fm-end', root); if (e) e.remove(); }
+    }
+    if (ld) { ld.onclick = more; if ('IntersectionObserver' in window) { var o = new IntersectionObserver(function (es) { if (es[0].isIntersecting) more(); }, { rootMargin: '200px' }); o.observe(ld); } }
+  };
+
+  /* ---------- the company page ---------- */
+  F.open = function (id) {
+    var c = ((F.data && F.data.companies) || []).filter(function (x) { return x.id === id; })[0]; if (!c) return;
+    if (F.q.trim()) addCount(id, 'searches', 1), addCount(id, 's_' + dayKey(0), 1);
+    var x = exOf(c.ex), s = st(c), news = ((F.data.news) || []).filter(function (n) { return n.co === id; });
+    function person(p, role) { return '<div class="fm-row"><div class="fm-av sm">' + esc((p.name || '?').charAt(0)) + '</div><div><b>' + esc(p.name) + '</b><small>' + esc(role || p.role || '') + (p.since ? ' · since ' + esc(p.since) : '') + '</small>' + (p.before ? '<small>Before: ' + esc(p.before) + '</small>' : '') + '</div></div>'; }
+    var h = '<div class="fm" style="padding:0"><h2 style="margin-bottom:2px">' + esc(c.name) + '</h2><small class="fm-from">' + esc(x.name) + (c.sym ? ' · ' + esc(c.sym) : '') + (c.sector ? ' · ' + esc(c.sector) : '') + '</small>' + (F.data.sample ? '<p class="fm-from">SAMPLE DATA. Made up.</p>' : '') +
+      '<div class="fm-card" style="--c:' + esc(x.color) + ';margin-top:8px"><div class="fm-hero"><b>' + (c.pb > 0 ? (+c.pb).toFixed(2) : '–') + '</b><span>PB ratio</span></div><div class="fm-line">' + esc(line(c)) + '</div><div class="fm-grid"><div><small>PE</small><b>' + (c.pe > 0 ? (+c.pe).toFixed(1) : '–') + '</b></div><div><small>Market cap</small><b>' + esc(c.cap || '–') + '</b></div><div><small>Loans</small><b>' + esc(c.debt || '–') + '</b></div><div><small>Profit this year</small><b>' + esc(c.profit || '–') + '</b></div></div></div>';
+    if (c.about) h += '<div class="fm-sec"><h3>About</h3><p>' + esc(c.about) + '</p></div>';
+    var ppl = (c.ceo ? person(c.ceo, 'Chief Executive') : '') + (c.execs || []).map(function (p) { return person(p); }).join('');
+    h += '<div class="fm-sec"><h3>The people</h3>' + (ppl || '<p class="fm-from">Not filled in yet.</p>') + '</div>';
+    h += '<div class="fm-sec"><h3>Current moves</h3>' + ((c.moves || []).length ? c.moves.map(function (m) { return '<div class="fm-row"><div><b>' + esc(m.t) + '</b><small>Source: ' + (m.url ? '<a href="' + esc(m.url) + '" target="_blank" rel="noopener">' + esc(m.src || 'link') + '</a>' : esc(m.src || '')) + (m.date ? ' · ' + esc(m.date) : '') + '</small></div></div>'; }).join('') : '<p class="fm-from">Nothing new.</p>') + '</div>';
+    if (news.length) h += '<div class="fm-sec"><h3>News</h3>' + news.map(function (n) { return '<div class="fm-row"><div><b>' + esc(n.t) + '</b><small>Source: ' + (n.url ? '<a href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(n.src || 'link') + '</a>' : esc(n.src || '')) + ' · ' + esc(ago(n.at)) + '</small></div></div>'; }).join('') + '</div>';
+    if ((c.jobs || []).length) h += '<div class="fm-sec"><h3>Jobs at ' + esc(c.name) + '</h3><p class="fm-from">From Fiba Magazine. You apply on the company\'s own site.</p>' + c.jobs.map(function (j) { return '<div class="fm-row"><div><b>' + esc(j.t) + '</b><small>' + esc(j.loc || '') + '</small></div><a class="btn small" href="' + esc(j.url) + '" target="_blank" rel="noopener" style="margin-left:auto">Apply</a></div>'; }).join('') + '</div>';
+    h += '<div class="fm-sec"><h3>Comments</h3><div id="fc-l"><div class="dots"><i></i><i></i><i></i></div></div><div class="row" style="margin-top:6px"><input class="in grow" id="fc-t" maxlength="300" placeholder="Write a comment"><button class="btn small" id="fc-go">Send</button></div></div>';
+    h += '<p class="fm-from">Figures from the market job, updated ' + esc(F.data.updated ? ago(F.data.updated) : 'recently') + '. ' + nf(s.views) + ' views.</p></div>';
+    A.sheet(h, function (b) {
+      function draw() {
+        if (!ok()) { U.$('#fc-l', b).innerHTML = '<p class="fm-from">Log in to the cloud to read and write comments.</p>'; return; }
+        Cloud.db.query('mstats/' + id, 'comments', [], ['at', false], 40).then(function (cs) {
+          U.$('#fc-l', b).innerHTML = cs.length ? cs.map(function (m) { return '<div class="fm-row"><div><b>' + esc(m.name) + '</b><small style="white-space:normal">' + esc(m.text) + '</small></div></div>'; }).join('') : '<p class="fm-from">No comments yet.</p>';
+        }, function () { U.$('#fc-l', b).innerHTML = '<p class="fm-from">Could not load comments.</p>'; });
+      }
+      draw();
+      U.$('#fc-go', b).onclick = function () {
+        var t = U.$('#fc-t', b).value.trim(); if (!t) return; if (!ok()) { U.toast('Log in to the cloud first.', 3000); return; }
+        var u = Cloud.user() || {};
+        Cloud.db.create('mstats/' + id + '/comments', '', { uid: u.uid, name: Soc.myName ? Soc.myName() : 'Someone', text: t, at: Date.now() }).then(function () {
+          U.$('#fc-t', b).value = ''; addCount(id, 'comments', 1); var s2 = F.stats[id] = F.stats[id] || {}; s2.comments = (s2.comments || 0) + 1; F.flush(); draw();
+        }, function () { U.toast('Could not send. The cloud rules may need updating.', 3500); });
+      };
+    });
+  };
+})();

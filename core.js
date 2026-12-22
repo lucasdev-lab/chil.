@@ -260,7 +260,7 @@
       (groups[k] = groups[k] || []).push(e);
     });
     title = mode === 'day' ? 'Days of ' + U.monthLabel(mk) : mode === 'month' ? 'Months of ' + yr : 'All years';
-    var rows = Object.keys(groups).sort().map(function (k) {
+    var rows = Object.keys(groups).sort().reverse().map(function (k) {   // newest first
       var es = groups[k], r = { bIn: 0, bOut: 0, pIn: 0, pOut: 0, inn: 0, out: 0, made: 0 };
       es.forEach(function (e) {
         r.bIn += e.sm.inBiz + e.cashIn; r.bOut += e.sm.outBiz + e.bizPaid + e.cashUsedBiz;
@@ -277,7 +277,7 @@
     var t = { bIn: 0, bOut: 0, pIn: 0, pOut: 0, made: 0, inn: 0, out: 0 };
     rows.forEach(function (r) { Object.keys(t).forEach(function (k) { t[k] += r[k]; }); });
     Object.keys(t).forEach(function (k) { t[k] = U.round2(t[k]); });
-    t.close = null; rows.forEach(function (r) { if (r.close != null) t.close = r.close; });
+    t.close = null; rows.slice().reverse().forEach(function (r) { if (r.close != null) t.close = r.close; });   // the latest day's close
     return { title: title, rows: rows, total: t, unit: mode === 'day' ? 'Day' : mode === 'month' ? 'Month' : 'Year' };
   };
 
@@ -331,10 +331,10 @@
   };
 
   /* ---------- rendering ---------- */
-  var NAV = [['home', 'Home', 'home', 't'], ['stock', 'Stock', 'stock', 'a'], ['add', 'Add', 'plus'], ['reports', 'Reports', 'reports', 'a'], ['soc', 'Socials', 'social', 'v']];
+  var NAV = [['home', 'Home', 'home', 't'], ['stock', 'Stock', 'stock', 'a'], ['add', 'Add', 'plus'], ['reports', 'Reports', 'reports', 'a'], ['soc', 'Fiba', 'social', 'v']];
   var NAV_G = [['money', 'Records', 'home', 't'], ['biz', 'Group', 'people', 'b'], ['add', 'Add', 'plus'], ['debts', 'Debts', 'stock', 'a'], ['menu', 'More', 'reports', 'v']];
-  var NAV_I = [['home', 'Home', 'home', 't'], ['earn', 'Earnings', 'reports', 'a'], ['add', 'Add', 'plus'], ['ispend', 'Spending', 'spend', 'b'], ['soc', 'Socials', 'social', 'v']];
-  var NAV_S = [['home', 'Today', 'home', 't'], ['stock', 'Stock', 'stock', 'a'], ['add', 'Add', 'plus'], ['money', 'Money', 'money', 'b'], ['soc', 'Socials', 'social', 'v']];
+  var NAV_I = [['home', 'Home', 'home', 't'], ['earn', 'Earnings', 'reports', 'a'], ['add', 'Add', 'plus'], ['ispend', 'Spending', 'spend', 'b'], ['soc', 'Fiba', 'social', 'v']];
+  var NAV_S = [['home', 'Today', 'home', 't'], ['stock', 'Stock', 'stock', 'a'], ['add', 'Add', 'plus'], ['money', 'Money', 'money', 'b'], ['soc', 'Fiba', 'social', 'v']];
   var HOME_TABS = ['home', 'confirm', 'today', 'notes'];
   var MORE_TABS = ['soc', 'team', 'shops', 'menu', 'money', 'group', 'train', 'debts', 'bank', 'spend', 'calc', 'search', 'help', 'more'];
 
