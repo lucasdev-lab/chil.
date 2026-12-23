@@ -503,7 +503,7 @@
     });
   };
   Cloud.isMod = function () { return Cloud.isAdmin() || !!Cloud.perms().ed; };
-  Cloud.canPost = function () { return Cloud.isAdmin() || !!Cloud.perms().ed || !!Cloud.perms().po; };
+  Cloud.canPost = function () { return true; };   // everyone who is logged in can post; admins can remove any post
   Cloud.signedIn = function () { return !!auth(); };
 
   var origHtml = A.V.more.html, origMount = A.V.more.mount;

@@ -394,7 +394,7 @@
   function bars6(key) {
     var ks = [], k = key, i; for (i = 0; i < 6; i++) { ks.unshift(k); k = O.prevMonth(k); }
     var v = ks.map(function (x) { return O.month(x).profit; }), mx = Math.max.apply(null, v.map(Math.abs).concat([1])), out = '';
-    v.forEach(function (x, j) { var h = Math.max(4, Math.round(Math.abs(x) / mx * 90)), last = j === 5; out += '<rect x="' + (14 + j * 54) + '" y="' + (120 - h) + '" width="40" height="' + h + '" rx="8" fill="' + (x < 0 ? '#C0392B' : last ? '#1F9D55' : '#C9D0DC') + '"/><text x="' + (34 + j * 54) + '" y="136" font-size="10" text-anchor="middle" fill="' + (last ? '#17202E' : '#5A6472') + '"' + (last ? ' font-weight="700"' : '') + '>' + U.MON[+ks[j].split('-')[1] - 1] + '</text>'; });
+    v.forEach(function (x, j) { var h = Math.max(4, Math.round(Math.abs(x) / mx * 90)), last = j === 5; out += '<g data-bm="' + ks[j] + '" style="cursor:pointer"><rect x="' + (6 + j * 54) + '" y="0" width="54" height="142" fill="transparent"/><rect x="' + (14 + j * 54) + '" y="' + (120 - h) + '" width="40" height="' + h + '" rx="8" fill="' + (x < 0 ? '#C0392B' : last ? '#1F9D55' : '#C9D0DC') + '"/><text x="' + (34 + j * 54) + '" y="136" font-size="10" text-anchor="middle" fill="' + (last ? '#17202E' : '#5A6472') + '"' + (last ? ' font-weight="700"' : '') + '>' + U.MON[+ks[j].split('-')[1] - 1] + '</text></g>'; });
     out += '<text x="304" y="' + (120 - Math.max(4, Math.round(Math.abs(v[5]) / mx * 90)) - 6) + '" font-size="10" font-weight="700" text-anchor="middle" fill="#13794A">' + Math.round(v[5] / 1000) + 'k</text>';
     return '<svg viewBox="0 0 342 142" width="100%" role="img" aria-label="Net profit for the last 6 months"><line x1="0" y1="120" x2="342" y2="120" stroke="#ECE8DF"/>' + out + '</svg>';
   }
@@ -404,7 +404,7 @@
     h += '<div><div class="k">Net profit · ' + U.monthLabel(key) + '</div><div class="big' + (m.profit < 0 ? ' neg' : '') + '">KSh ' + why('profit', O.monthRange(key)[0], O.monthRange(key)[1], U.monthLabel(key), K(m.profit)) + '</div>' + (p.sales || p.profit ? '<div class="coach' + (m.profit < p.profit ? ' down' : '') + '">' + arrow(m.profit - p.profit) + (m.profit >= p.profit ? ' more' : ' less') + ' than ' + U.MONTHS[+O.prevMonth(key).split('-')[1] - 1] + '</div>' : '') + '</div>';
     h += '<div class="two2"><div class="card"><div class="k">Sales</div><div class="n">' + why('sales', O.monthRange(key)[0], O.monthRange(key)[1], U.monthLabel(key), K(m.sales)) + '</div><div class="k up">' + chg(m.sales, p.sales) + '</div></div><div class="card"><div class="k">Gross profit</div><div class="n">' + why('gross', O.monthRange(key)[0], O.monthRange(key)[1], U.monthLabel(key), K(m.gross)) + '</div><div class="k up">' + chg(m.gross, p.gross) + '</div></div></div>';
     h += '<div class="card"><div class="ct">Sales each week</div>' + lineChart(weeks(key), weeks(O.prevMonth(key))) + '<div class="leg"><span><i style="background:#1F9D55"></i>This month</span><span><i style="background:#9AA3B2"></i>Last month</span></div></div>';
-    h += '<div class="card"><div class="ct">Net profit, last 6 months</div>' + bars6(key) + '</div>';
+    h += '<div class="card"><div class="ct">Net profit, last 6 months</div>' + bars6(key) + '<p class="hint" style="margin:4px 0 0">Tap a bar to open that month.' + (st.repMonth && st.repMonth !== U.monthKey(U.todayISO()) ? ' <button class="lnk" id="bm-now">Back to this month</button>' : '') + '</p></div>';
     var cats = Object.keys(m.cats).sort(function (a, b) { return m.cats[b] - m.cats[a]; }).slice(0, 4), cm = cats.length ? m.cats[cats[0]] : 1;
     if (cats.length) h += '<div class="card"><div class="ct">Where your money went</div>' + cats.map(function (c, i) { return '<div class="hb"><span>' + U.esc(c) + '</span><div><i style="width:' + Math.round(m.cats[c] / cm * 100) + '%;background:' + HB[i] + '"></i></div><b>' + K(m.cats[c]) + '</b></div>'; }).join('') + '<div class="say">' + U.esc(cats[0]) + ' is your biggest cost: ' + Math.round(m.cats[cats[0]] / m.exp * 100) + '% of what you spent.</div></div>';
     h += '<div class="two2"><div class="card"><div class="k">Gross margin</div><div class="n">' + (m.sales ? (m.gross / m.sales * 100).toFixed(1) : '0') + '%</div></div><div class="card"><div class="k">Net margin</div><div class="n">' + (m.sales ? (m.profit / m.sales * 100).toFixed(1) : '0') + '%</div></div></div>';
@@ -679,6 +679,8 @@
     mount: function (root) {
       U.$$('[data-r]', root).forEach(function (b) { b.onclick = function () { st.rep = b.getAttribute('data-r'); A.refresh(); }; });
       wireWhy(root); wireSell(root);
+      U.$$('[data-bm]', root).forEach(function (g) { g.onclick = function () { st.repMonth = g.getAttribute('data-bm'); A.refresh(); }; });
+      var bn = U.$('#bm-now', root); if (bn) bn.onclick = function () { st.repMonth = null; A.refresh(); };
       U.$$('[data-bg]', root).forEach(function (b) { b.onclick = function () { st.bkg = b.getAttribute('data-bg'); A.refresh(); }; });
       var bp = U.$('#bk-p', root); if (bp) bp.onchange = function () { var g = st.bkg || 'month'; if (!bp.value) return; if (g === 'day') st.bkd = bp.value; else if (g === 'month') st.bkm = bp.value; else st.bky = bp.value; A.refresh(); };
       var ca = U.$('#cp-a', root), cb = U.$('#cp-b', root), cs = U.$('#cp-sw', root), cg = st.cg || 'month';

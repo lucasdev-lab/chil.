@@ -153,7 +153,7 @@
     r.readAsDataURL(file);
   }
   Soc.newPost = function () {
-    if (!Cloud.canPost()) { U.toast('Posting in the feed is for Fiba posters only. You can still read, react and comment.', 4000); return; }
+    
     guard(function () {
       var photo = '';
       A.sheet('<h2>New post</h2><p class="mute">What happened in your day or business? One post a day.</p><textarea class="in" id="np-t" maxlength="500" style="min-height:100px" placeholder="Write here"></textarea><div id="np-pv"></div>' +
@@ -293,7 +293,7 @@
     } else {
       if (r === 'individual') h += '<div class="card"><h3>My job profile</h3><p class="hint" style="margin:0 0 6px">' + (p.seek ? 'Bosses can see you.' : 'Switch on so bosses can find you.') + '</p><div>' + U.esc(p.level || 'Level of study not given') + '</div><div class="row" style="margin-top:8px"><button class="btn small grow" data-prof="1">Edit profile</button><button class="btn small ghost grow" data-pv="' + p.uid + '">See how bosses see me</button></div></div>';
       else h += '<div class="card"><button class="btn small ghost block" data-pv="' + p.uid + '">See my score and recommendations</button></div>';
-      h += '<h3 style="margin:10px 2px 2px">Open jobs</h3><p class="hint" style="margin:0 2px 6px">Bosses with the best ratings first.</p>' + ((JB.open || []).length ? JB.open.map(function (j) { return jobCard(j, false); }).join('') : '<div class="card"><p class="hint">No open jobs right now.</p></div>');
+      h += '<h3 style="margin:10px 2px 2px">Open jobs</h3><p class="hint" style="margin:0 2px 6px">Bosses with the best ratings first.</p>' + ((JB.open || []).length ? JB.open.map(function (j) { return jobCard(j, false); }).join('') : '<div class="card"><p class="hint">No open jobs right now.</p></div>') + (C.Fiba && C.Fiba.jobsHtml ? C.Fiba.jobsHtml() : '');
     }
     return h;
   }
@@ -344,7 +344,8 @@
           if (!ar) { U.$('#ap-e', b).textContent = 'Type where you live.'; return; }
           var pr = Cloud.db.patch('profiles/' + p.uid, { level: lv, area: ar, rec: rc }).then(function () { p.level = lv; p.area = ar; p.rec = rc; });
           pr.then(function () { return Cloud.db.set('jobs/' + jid + '/apps/' + p.uid, { uid: p.uid, name: p.name, email: String((me() || {}).email || ''), level: lv, area: ar, rec: rc, msg: U.$('#ap-m', b).value.trim(), at: Date.now() }); })
-            .then(function () { A.closeSheet(); U.toast('Application sent', 2500); }, function (e) { U.$('#ap-e', b).textContent = errText(e); });
+            .then(function () { try { var ma = JSON.parse(localStorage.getItem('chil.myapps') || '[]').filter(function (x) { return x.id !== jid; }); ma.unshift({ id: jid, t: j.title, n: j.name, at: Date.now() }); localStorage.setItem('chil.myapps', JSON.stringify(ma.slice(0, 40))); } catch (e0) { /* ignore */ }
+              A.closeSheet(); U.toast('Application sent', 2500); }, function (e) { U.$('#ap-e', b).textContent = errText(e); });
         });
       };
     });
@@ -466,6 +467,7 @@
   Soc.posts = function () { return st.posts || []; };
   Soc.postHtml = postHtml;
   Soc.tab = function () { return st.tab; };
+  Soc.setTab = function (t) { st.tab = t; st.loaded = false; };
   Soc.myName = function () { try { return myName(); } catch (e) { return 'Someone'; } };
   Soc.wire = function (scope) { A.V.soc.mount(scope); };
   var origGo = A.go;
@@ -583,13 +585,13 @@
     var isA = Cloud.isAdmin(), cfg = autoCfg();
     A.screen('', '<div class="pad"><button class="btn ghost" data-x="back">‹ Back</button><h2>Admin</h2><p class="hint">Only you see this. You see reports and Socials only. Nobody\'s business records, money or stock are visible here.</p>' +
       '<label class="chk"><input type="checkbox" id="ad-auto"' + (cfg.on ? ' checked' : '') + '> Send a warning automatically when I remove a post</label><textarea class="in" id="ad-msg" style="min-height:60px">' + U.esc(cfg.msg) + '</textarea>' +
-      '<div class="seg" style="margin-top:10px"><button data-at="rep" class="on">Reports</button><button data-at="sus">Suspended</button>' + (isA ? '<button data-at="ppl">People</button>' : '') + '<button data-at="cln">Clean-up</button>' + (isA ? '<button data-at="tm">Team</button>' : '') + '</div><div id="ad-body"><div class="dots"><i></i><i></i><i></i></div></div></div>', function (root) {
+      '<div class="seg" style="margin-top:10px"><button data-at="rep" class="on">Reports</button><button data-at="sus">Suspended</button>' + (isA ? '<button data-at="ppl">People</button>' : '') + '<button data-at="cln">Clean-up</button><button data-at="nw">News</button>' + (isA ? '<button data-at="tm">Team</button>' : '') + '</div><div id="ad-body"><div class="dots"><i></i><i></i><i></i></div></div></div>', function (root) {
       U.$('[data-x=back]', root).onclick = A.clearScreen;
       var tab = 'rep';
       function saveCfg() { jset(AUTO, { on: U.$('#ad-auto', root).checked, msg: U.$('#ad-msg', root).value.trim() || TPL[0] }); }
       U.$('#ad-auto', root).onchange = saveCfg; U.$('#ad-msg', root).onchange = saveCfg;
       U.$$('[data-at]', root).forEach(function (b) { b.onclick = function () { tab = b.getAttribute('data-at'); U.$$('[data-at]', root).forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); }; });
-      function draw() { tab === 'rep' ? drawReports() : tab === 'ppl' && isA ? drawPeople() : tab === 'cln' ? drawClean() : tab === 'tm' && isA ? drawTeam() : drawSus(); }
+      function draw() { tab === 'rep' ? drawReports() : tab === 'ppl' && isA ? drawPeople() : tab === 'cln' ? drawClean() : tab === 'nw' && isA ? drawNews() : tab === 'tm' && isA ? drawTeam() : drawSus(); }
       function drawReports() {
         var box = U.$('#ad-body', root);
         Cloud.db.query(null, 'reports', [], ['at', true], 80).then(function (rs) {
@@ -630,6 +632,24 @@
         }, function (e) { box.innerHTML = '<p class="err">' + U.esc(errText(e)) + '</p>'; });
       }
       /* your extra admins (they moderate but do not see People) and the people who may post in the feed */
+      function drawNews() {
+        var box = U.$('#ad-body', root);
+        box.innerHTML = '<div class="card"><h3>Business news</h3><p class="hint">Paste one long text, or pick a .txt file. Put a blank line between stories. First line of a story is the headline. Add a line like "Source: Business Daily" if you want. Each story becomes a card in Fiba Magazine.</p><input type="file" id="nw-f" accept=".txt,text/plain"><textarea class="in" id="nw-t" style="min-height:140px" placeholder="Headline one&#10;What happened.&#10;Source: Business Daily&#10;&#10;Headline two&#10;..."></textarea><p class="hint" id="nw-n"></p><button class="btn block" id="nw-go">Publish as cards</button></div><div id="nw-l"></div>';
+        var ta = U.$('#nw-t', box), n = U.$('#nw-n', box);
+        function cnt() { var k = C.Fiba.split(ta.value).length; n.textContent = k ? k + (k === 1 ? ' card will be made.' : ' cards will be made.') : ''; }
+        ta.oninput = cnt;
+        U.$('#nw-f', box).onchange = function (e) { var f = e.target.files[0]; if (!f) return; var r = new FileReader(); r.onload = function () { ta.value = String(r.result || ''); cnt(); }; r.readAsText(f); };
+        U.$('#nw-go', box).onclick = function () {
+          var items = C.Fiba.split(ta.value); if (!items.length) { U.toast('Nothing to publish', 2000); return; }
+          var now = Date.now(), chain = Promise.resolve();
+          items.forEach(function (it, i) { chain = chain.then(function () { return Cloud.db.create('bnews', '', { title: it.title, body: it.body, src: it.src || 'Fiba', at: now - i * 1000, by: String(((Cloud.user && Cloud.user()) || {}).email || '') }); }); });
+          chain.then(function () { U.toast(items.length + ' cards published', 2500); ta.value = ''; C.Fiba.loaded = false; C.Fiba.load(true); drawNews(); }, function (er) { U.toast(errText(er), 4000); });
+        };
+        Cloud.db.query(null, 'bnews', [], ['at', true], 40).then(function (l) {
+          U.$('#nw-l', box).innerHTML = l.length ? '<h3>Published</h3>' + l.map(function (x) { return '<div class="list-item"><div class="grow"><b>' + U.esc(x.title) + '</b><small>' + U.esc(x.src || '') + '</small></div><button class="btn small ghost" data-nd="' + x.id + '">Delete</button></div>'; }).join('') : '';
+          U.$$('[data-nd]', box).forEach(function (b) { b.onclick = function () { Cloud.db.del('bnews/' + b.getAttribute('data-nd')).then(function () { C.Fiba.loaded = false; C.Fiba.load(true); drawNews(); }, function (er) { U.toast(errText(er), 3500); }); }; });
+        }, function () { /* ignore */ });
+      }
       function drawTeam() {
         var box = U.$('#ad-body', root);
         Promise.all([Cloud.db.query(null, 'editors', [], null, 60), Cloud.db.query(null, 'posters', [], null, 100)]).then(function (r) {
@@ -637,7 +657,7 @@
             return '<div class="card"><b>' + title + '</b><p class="hint" style="margin:2px 0 8px">' + note + '</p>' + (list.length ? list.map(function (x) { return '<div class="list-item"><div class="grow">' + U.esc(x.email || x.id) + '</div><button class="lnk" data-tdel="' + coll + '|' + U.esc(x.id) + '">Remove</button></div>'; }).join('') : '<p class="hint">Nobody yet.</p>') +
               '<div class="row" style="margin-top:8px"><input class="in grow" data-tin="' + coll + '" type="email" autocapitalize="off" placeholder="name@example.com"><button class="btn small" data-tadd="' + coll + '">Add</button></div></div>';
           }
-          box.innerHTML = sec('Extra admins', 'They can post, remove posts and comments, handle reports, send warnings and clean up jobs. They cannot see People, usage or money.', 'editors', r[0]) + sec('Posters', 'People you have chosen to post in the feed. They must log in with this email.', 'posters', r[1]) + '<p class="hint">The email must be verified. You can remove anyone at any time. You can also remove any person\'s post from the feed.</p>';
+          box.innerHTML = sec('Extra admins', 'They can post, remove posts and comments, handle reports, send warnings and clean up jobs. They cannot see People, usage or money.', 'editors', r[0]) + '<p class="hint">The email must be verified. You can remove anyone at any time. You can also remove any person\'s post from the feed.</p>';
           U.$$('[data-tadd]', box).forEach(function (b) { b.onclick = function () {
             var c = b.getAttribute('data-tadd'), em = U.$('[data-tin=' + c + ']', box).value.trim().toLowerCase();
             if (!/^\S+@\S+\.\S+$/.test(em)) { U.toast('Type a correct email', 2500); return; }

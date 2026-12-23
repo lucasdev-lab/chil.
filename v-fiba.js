@@ -21,8 +21,9 @@
       j.companies = (j.companies || []).filter(function (c) { return c && c.id && c.name; }); j.news = j.news || []; j.exchanges = j.exchanges || {};
       F.data = j; F.err = '';
     }, function () { F.data = { companies: [], news: [], exchanges: {} }; F.err = 'none'; }).then(function () {
+      if (ok()) Cloud.db.query(null, 'bnews', [], ['at', true], 40).then(function (r) { F.bn = r; F.cache = null; if (A.st.tab === 'soc') A.refresh(); }, function () { /* optional */ });
       return ok() ? Cloud.db.query(null, 'mstats', [], null, 400).then(function (rows) { var m = {}; rows.forEach(function (r) { m[r.id] = r; }); F.stats = m; }, function () { /* counters are optional */ }) : null;
-    }).then(function () { F.loading = false; F.loaded = true; F.cache = null; if (A.st.tab === 'soc' && Soc.tab() === 'feed') A.refresh(); });
+    }).then(function () { F.loading = false; F.loaded = true; F.cache = null; if (A.st.tab === 'soc') A.refresh(); });
   };
   F.reload = function () { F.loaded = false; F.cache = null; F.shown = STEP; F.load(true); };
 
@@ -49,11 +50,36 @@
     F.cache = out; return out;
   }
   F.order = order;
+  // news from the data file plus the business news you upload as admin
+  F.newsList = function () {
+    var bn = (F.bn || []).map(function (n) { return { id: n.id, t: n.title, body: n.body, src: n.src || 'Fiba', at: new Date(n.at).toISOString(), url: n.url || '' }; });
+    return ((F.data && F.data.news) || []).concat(bn).sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+  };
+  // one long text becomes many cards: blank line between stories, first line = headline, a line "Source: ..." sets the source
+  F.split = function (text) {
+    return String(text || '').replace(/\r/g, '').split(/\n\s*\n/).map(function (b) {
+      var ls = b.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); if (!ls.length) return null;
+      var src = '', body = [];
+      ls.slice(1).forEach(function (l) { var m = /^source\s*:\s*(.+)$/i.exec(l); if (m) src = m[1].slice(0, 60); else body.push(l); });
+      return { title: ls[0].replace(/^#+\s*/, '').slice(0, 140), body: body.join(' ').slice(0, 1200), src: src };
+    }).filter(function (x) { return x && x.title; }).slice(0, 40);
+  };
+  // company jobs, for the Jobs tab
+  F.jobsHtml = function () {
+    F.load();
+    var rows = [];
+    ((F.data && F.data.companies) || []).forEach(function (c) { (c.jobs || []).forEach(function (j) { rows.push([c, j]); }); });
+    if (!rows.length) return '';
+    return '<h3 style="margin:14px 2px 2px">From Fiba Magazine</h3><p class="hint" style="margin:0 2px 6px">Jobs that listed companies advertise. You apply on the company\'s own site.</p>' + rows.slice(0, 30).map(function (r) {
+      var c = r[0], j = r[1];
+      return '<div class="card"><span class="fm-tag" style="position:static">FROM FIBA MAGAZINE</span><br><b>' + esc(j.t) + '</b><br><small>' + esc(c.name) + (j.loc ? ' · ' + esc(j.loc) : '') + (j.slots ? ' · ' + esc(j.slots) + ' slots' : '') + '</small>' + (j.url ? '<a class="btn small block" style="margin-top:8px" href="' + esc(j.url) + '" target="_blank" rel="noopener">Apply on company site</a>' : '') + '</div>';
+    }).join('');
+  };
   function pinned() { return (Soc.posts() || []).filter(function (p) { return p.pin; }); }
   function notices() { return (Soc.posts() || []).filter(function (p) { return !p.pin; }); }
   // the cards, with news after every 4th card and your notices after card 2, 5, 11, 17 ...
   function sequence() {
-    var cards = order().filter(function (c) { return F.ex === 'all' || c.ex === F.ex; }), news = ((F.data && F.data.news) || []).filter(function (n) { return F.ex === 'all' || n.ex === F.ex; }).slice().sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+    var cards = order().filter(function (c) { return F.ex === 'all' || c.ex === F.ex; }), news = F.newsList().filter(function (n) { return F.ex === 'all' || n.ex === F.ex; }).slice().sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
     var ns = notices(), seq = [], ni = 0, nn = 0, nextAt = [2, 5], k;
     pinned().forEach(function (p) { seq.push({ k: 'note', p: p }); });
     cards.forEach(function (c, idx) {
@@ -75,13 +101,31 @@
   function line(c) {
     var e = exOf(c.ex).name;
     if (c._rank && c._rank <= 5) return '#' + c._rank + ' lowest PB on the ' + e + ' exchange' + (c.pb < 1 ? ', below its book value' : '');
+    if (!(c.pb > 0) && c.chg != null) return (c.sector ? c.sector + ' · ' : '') + e + (c.chg > 0 ? ', up today' : c.chg < 0 ? ', down today' : ', unchanged');
     return (c.sector ? c.sector + ' · ' : '') + e;
   }
+  // show what the provider really gave. A missing figure is left out, never made up.
+  function chgTxt(c) { return c.chg == null ? '' : (c.chg > 0 ? '▲ ' : c.chg < 0 ? '▼ ' : '') + Math.abs(c.chg).toFixed(2) + '%'; }
+  function tiles(c) {
+    var t = [];
+    if (c.pe > 0) t.push(['PE', (+c.pe).toFixed(1)]);
+    if (c.cap) t.push(['Market cap', c.cap]);
+    if (c.debt) t.push(['Loans', c.debt]);
+    if (c.profit) t.push(['Profit this year', c.profit]);
+    if (c.chg != null && !(c.pb > 0)) t.push(['Today', chgTxt(c)]);
+    if (c.vol && !(c.pb > 0)) t.push(['Traded', c.vol]);
+    return t.map(function (x) { return '<div><small>' + x[0] + '</small><b>' + esc(x[1]) + '</b></div>'; }).join('');
+  }
+  function heroHtml(c) {
+    if (c.pb > 0) return '<div class="fm-hero"><b>' + (+c.pb).toFixed(2) + '</b><span>PB ratio</span></div>';
+    if (c.price != null) return '<div class="fm-hero"><b>' + esc(c.price) + '</b><span>' + esc(((F.data.exchanges || {})[c.ex] || {}).ccy || '') + ' price' + (c.chg != null ? ' · <i style="font-style:normal;color:' + (c.chg < 0 ? '#ef4444' : '#16a34a') + '">' + chgTxt(c) + '</i>' : '') + '</span></div>';
+    return '<div class="fm-hero"><b>–</b><span>No figures yet</span></div>';
+  }
   function coHtml(c) {
-    var s = st(c), x = exOf(c.ex), pb = c.pb > 0 ? (+c.pb).toFixed(2) : '–';
+    var s = st(c), x = exOf(c.ex);
     return '<div class="fm-card" data-fc="' + esc(c.id) + '" style="--c:' + esc(x.color) + '"><div class="fm-hd"><div class="fm-av">' + esc((c.name || '?').charAt(0)) + '</div><div class="fm-nm"><b>' + esc(c.name) + '</b><small>' + esc(x.name) + (c.sym ? ' · ' + esc(c.sym) : '') + '</small></div></div>' +
-      '<div class="fm-hero"><b>' + pb + '</b><span>PB ratio</span></div><div class="fm-line">' + esc(line(c)) + '</div>' +
-      '<div class="fm-grid"><div><small>PE</small><b>' + (c.pe > 0 ? (+c.pe).toFixed(1) : '–') + '</b></div><div><small>Market cap</small><b>' + esc(c.cap || '–') + '</b></div><div><small>Loans</small><b>' + esc(c.debt || '–') + '</b></div><div><small>Profit this year</small><b>' + esc(c.profit || '–') + '</b></div></div>' +
+      heroHtml(c) + '<div class="fm-line">' + esc(line(c)) + '</div>' +
+      '<div class="fm-grid">' + tiles(c) + '</div>' +
       '<div class="fm-ft"><span>👁 ' + nf(s.views) + '</span><button class="fm-lk' + (liked(c.id) ? ' on' : '') + '" data-flk="' + esc(c.id) + '">♥ ' + nf(s.likes) + '</button><button class="fm-lk" data-fo="' + esc(c.id) + '">💬 ' + nf(s.comments) + '</button><button class="fm-more" data-fo="' + esc(c.id) + '">View more ›</button></div></div>';
   }
   function newsHtml(n) {
@@ -89,6 +133,7 @@
     return '<div class="fm-card fm-news"><span class="fm-tag">NEWS</span><b class="fm-nt">' + esc(n.t) + '</b>' + (n.body ? '<div class="fm-line" style="font-style:normal">' + esc(n.body) + '</div>' : '') +
       '<div class="fm-src">' + (co ? esc(co.name) + ' · ' : '') + 'Source: ' + (n.url ? '<a href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(n.src || 'link') + '</a>' : esc(n.src || '')) + ' · ' + esc(ago(n.at)) + '</div></div>';
   }
+  F.coHtml = function (c) { return coHtml(c); }; F.newsHtml = function (n) { return newsHtml(n); };
   function itemHtml(it) {
     if (it.k === 'co') return coHtml(it.c);
     if (it.k === 'news') return newsHtml(it.n);
@@ -199,7 +244,7 @@
     var x = exOf(c.ex), s = st(c), news = ((F.data.news) || []).filter(function (n) { return n.co === id; });
     function person(p, role) { return '<div class="fm-row"><div class="fm-av sm">' + esc((p.name || '?').charAt(0)) + '</div><div><b>' + esc(p.name) + '</b><small>' + esc(role || p.role || '') + (p.since ? ' · since ' + esc(p.since) : '') + '</small>' + (p.before ? '<small>Before: ' + esc(p.before) + '</small>' : '') + '</div></div>'; }
     var h = '<div class="fm" style="padding:0"><h2 style="margin-bottom:2px">' + esc(c.name) + '</h2><small class="fm-from">' + esc(x.name) + (c.sym ? ' · ' + esc(c.sym) : '') + (c.sector ? ' · ' + esc(c.sector) : '') + '</small>' + (F.data.sample ? '<p class="fm-from">SAMPLE DATA. Made up.</p>' : '') +
-      '<div class="fm-card" style="--c:' + esc(x.color) + ';margin-top:8px"><div class="fm-hero"><b>' + (c.pb > 0 ? (+c.pb).toFixed(2) : '–') + '</b><span>PB ratio</span></div><div class="fm-line">' + esc(line(c)) + '</div><div class="fm-grid"><div><small>PE</small><b>' + (c.pe > 0 ? (+c.pe).toFixed(1) : '–') + '</b></div><div><small>Market cap</small><b>' + esc(c.cap || '–') + '</b></div><div><small>Loans</small><b>' + esc(c.debt || '–') + '</b></div><div><small>Profit this year</small><b>' + esc(c.profit || '–') + '</b></div></div></div>';
+      '<div class="fm-card" style="--c:' + esc(x.color) + ';margin-top:8px">' + heroHtml(c) + '<div class="fm-line">' + esc(line(c)) + '</div><div class="fm-grid">' + tiles(c) + '</div></div>';
     if (c.about) h += '<div class="fm-sec"><h3>About</h3><p>' + esc(c.about) + '</p></div>';
     var ppl = (c.ceo ? person(c.ceo, 'Chief Executive') : '') + (c.execs || []).map(function (p) { return person(p); }).join('');
     h += '<div class="fm-sec"><h3>The people</h3>' + (ppl || '<p class="fm-from">Not filled in yet.</p>') + '</div>';
