@@ -17,7 +17,8 @@
     if (F.loading || (F.loaded && !force)) return;
     F.loading = true;
     var url = (sampleOn() ? 'data/market-sample.json' : 'data/market.json') + '?d=' + dayKey(0);
-    fetch(url, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('none'); return r.json(); }).then(function (j) {
+    var src = sampleOn() && C.SAMPLE ? Promise.resolve(JSON.parse(JSON.stringify(C.SAMPLE))) : fetch(url, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('none'); return r.json(); });
+    src.then(function (j) {
       j.companies = (j.companies || []).filter(function (c) { return c && c.id && c.name; }); j.news = j.news || []; j.exchanges = j.exchanges || {};
       F.data = j; F.err = '';
     }, function () { F.data = { companies: [], news: [], exchanges: {} }; F.err = 'none'; }).then(function () {
