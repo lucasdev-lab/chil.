@@ -15,6 +15,7 @@
     return '<div class="st-row">' + set().map(function (s) { return '<button class="st-c" data-story="' + s[0] + '"><span class="st-r">' + s[1] + '</span><small>' + s[2] + '</small></button>'; }).join('') + '</div>';
   }
   function open(k) {
+    if (k === 'top' || k === 'news' || k === 'biz') { F.focus = k; F.ex = 'all'; F.q = ''; Soc.setTab('feed'); A.go('soc'); return; }
     var h = '', titles = { top: 'Top stories today', news: 'Top news', biz: 'Business news', jobs: 'Top jobs', apps: 'My applications' };
     if (k === 'top') {
       var cs = (F.order ? F.order() : []).slice(0, 4), ps = (Soc.posts() || []).slice(0, 3);

@@ -10,6 +10,8 @@
   function ok() { return Cloud && Cloud.enabled && Cloud.enabled() && Cloud.signedIn(); }
   function esc(s) { return U.esc(s == null ? '' : String(s)); }
   function dayKey(off) { var d = U.todayISO(); if (off) d = U.addDays(d, off); return d.replace(/-/g, ''); }
+  function modeNow() { var m = jget('chil.fm.mode', 'light'); return m === 'dark' || m === 'auto' ? m : 'light'; }
+  function modeBar() { var m = modeNow(); return '<div class="fm-mode">' + [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']].map(function (x) { return '<button data-fmm="' + x[0] + '" class="' + (m === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>'; }
   function sampleOn() { return jget('chil.fm.sample', 0) === 1; }
 
   /* ---------- loading ---------- */
@@ -53,7 +55,7 @@
   F.order = order;
   // news from the data file plus the business news you upload as admin
   F.newsList = function () {
-    var bn = (F.bn || []).map(function (n) { return { id: n.id, t: n.title, body: n.body, src: n.src || 'Fiba', at: new Date(n.at).toISOString(), url: n.url || '' }; });
+    var bn = (F.bn || []).map(function (n) { return { id: n.id, t: n.title, body: n.body, src: n.src || 'Fiba', at: new Date(n.at).toISOString(), url: n.url || '', bn: 1 }; });
     return ((F.data && F.data.news) || []).concat(bn).sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
   };
   // one long text becomes many cards: blank line between stories, first line = headline, a line "Source: ..." sets the source
@@ -64,6 +66,55 @@
       ls.slice(1).forEach(function (l) { var m = /^source\s*:\s*(.+)$/i.exec(l); if (m) src = m[1].slice(0, 60); else body.push(l); });
       return { title: ls[0].replace(/^#+\s*/, '').slice(0, 140), body: body.join(' ').slice(0, 1200), src: src };
     }).filter(function (x) { return x && x.title; }).slice(0, 40);
+  };
+  // PDF -> text with blank lines between stories. items: [{str, x, y, h}] per page. Headings are lines with bigger letters (or short ALL CAPS lines).
+  F.pdfSplit = function (pages) {
+    var lines = [], sizes = [];
+    pages.forEach(function (items, pi) {
+      var rows = {};
+      items.forEach(function (it) { if (!String(it.str).trim()) return; var k = Math.round(it.y / 2); rows[k] = rows[k] || { y: it.y, h: 0, parts: [] }; rows[k].h = Math.max(rows[k].h, it.h || 0); rows[k].parts.push(it); });
+      Object.keys(rows).map(Number).sort(function (a, b) { return b - a; }).forEach(function (k) {
+        var r = rows[k]; r.parts.sort(function (a, b) { return a.x - b.x; });
+        var t = r.parts.map(function (p) { return p.str; }).join(' ').replace(/\s+/g, ' ').trim(); if (!t) return;
+        lines.push({ t: t, h: r.h, y: r.y, p: pi }); sizes.push(r.h);
+      });
+    });
+    if (!lines.length) return '';
+    var sorted = sizes.slice().sort(function (a, b) { return a - b; }), med = sorted[Math.floor(sorted.length / 2)] || 1;
+    function isHead(l) { var letters = l.t.replace(/[^A-Za-z]/g, ''); return (l.h >= med * 1.2 && l.t.length <= 160) || (letters.length >= 6 && l.t === l.t.toUpperCase() && l.t.length <= 90); }
+    var heads = lines.filter(isHead).length, out = [], cur = null;
+    if (heads) {
+      lines.forEach(function (l, i) {
+        if (isHead(l)) { if (cur && !cur.body.length && lines[i - 1] && isHead(lines[i - 1])) cur.t += ' ' + l.t; else { cur = { t: l.t, body: [] }; out.push(cur); } }
+        else if (cur) cur.body.push(l.t);
+      });
+    } else {
+      // no headings: a new story starts after a big vertical gap; its first sentence is the headline
+      var last = null;
+      lines.forEach(function (l) { if (!cur || (last && last.p === l.p && last.y - l.y > med * 2.2) || (last && last.p !== l.p && false)) { cur = { t: '', body: [] }; out.push(cur); } cur.body.push(l.t); last = l; });
+      out.forEach(function (o) { var tx = o.body.join(' '), m = /^(.{20,120}?[.!?])\s/.exec(tx + ' '); o.t = m ? m[1] : tx.slice(0, 100); o.body = [tx.slice(o.t.length).trim()]; });
+    }
+    return out.filter(function (o) { return o.t; }).map(function (o) {
+      var src = o.body.filter(function (x) { return /^source\s*:/i.test(x); }), tx = o.body.filter(function (x) { return !/^source\s*:/i.test(x); }).join(' ').trim();
+      return o.t + (tx ? '\n' + tx : '') + (src.length ? '\n' + src[0] : '');
+    }).join('\n\n');
+  };
+  F.pdfText = function (file) {
+    function loadLib() {
+      if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+      return new Promise(function (ok2, bad) {
+        var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+        sc.onload = function () { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; ok2(window.pdfjsLib); };
+        sc.onerror = function () { bad(new Error('Could not load the PDF reader. Check your internet and try again.')); };
+        document.head.appendChild(sc);
+      });
+    }
+    return Promise.all([loadLib(), file.arrayBuffer()]).then(function (r) {
+      return r[0].getDocument({ data: r[1] }).promise;
+    }).then(function (doc) {
+      var ps = [], i; for (i = 1; i <= doc.numPages && i <= 40; i++) ps.push(doc.getPage(i).then(function (pg) { return pg.getTextContent().then(function (tc) { return tc.items.map(function (it) { return { str: it.str, x: it.transform[4], y: it.transform[5], h: it.height || Math.abs(it.transform[3]) }; }); }); }));
+      return Promise.all(ps);
+    }).then(function (pages) { var t = F.pdfSplit(pages); if (!t) throw new Error('No text found. A scanned PDF (a photo of pages) cannot be read.'); return t; });
   };
   // company jobs, for the Jobs tab
   F.jobsHtml = function () {
@@ -131,7 +182,7 @@
   }
   function newsHtml(n) {
     var co = ((F.data && F.data.companies) || []).filter(function (c) { return c.id === n.co; })[0];
-    return '<div class="fm-card fm-news"><span class="fm-tag">NEWS</span><b class="fm-nt">' + esc(n.t) + '</b>' + (n.body ? '<div class="fm-line" style="font-style:normal">' + esc(n.body) + '</div>' : '') +
+    return '<div class="fm-card fm-news' + (n.bn ? ' fm-bn' : '') + '"><span class="fm-tag">NEWS</span><b class="fm-nt">' + esc(n.t) + '</b>' + (n.body ? '<div class="fm-line" style="font-style:normal">' + esc(n.body) + '</div>' : '') +
       '<div class="fm-src">' + (co ? esc(co.name) + ' · ' : '') + 'Source: ' + (n.url ? '<a href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(n.src || 'link') + '</a>' : esc(n.src || '')) + ' · ' + esc(ago(n.at)) + '</div></div>';
   }
   F.coHtml = function (c) { return coHtml(c); }; F.newsHtml = function (n) { return newsHtml(n); };
@@ -151,7 +202,7 @@
   /* ---------- the Magazine tab ---------- */
   F.html = function () {
     F.load();
-    var d = F.data, h = '<div class="fm">';
+    var d = F.data, h = '<div class="fm" data-fm="' + modeNow() + '">' + modeBar();
     if (!d) return h + '<div class="dots"><i></i><i></i><i></i></div></div>';
     var exs = Object.keys(d.exchanges || {});
     h += '<div class="fm-bar"><input class="in" id="fm-q" type="search" placeholder="Search companies" value="' + esc(F.q) + '"></div>';
@@ -220,6 +271,8 @@
     F.cache = null;
   }
   F.mount = function (root) {
+    U.$$('[data-fmm]', root).forEach(function (b) { b.onclick = function () { jset('chil.fm.mode', b.getAttribute('data-fmm')); A.refresh(); }; });
+    if (F.focus) { var fc = F.focus; F.focus = null; setTimeout(function () { var el = fc === 'news' ? U.$('.fm-news', root) : fc === 'biz' ? U.$('.fm-bn', root) : null; if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 250); }
     var q = U.$('#fm-q', root);
     if (q) q.oninput = function () {
       F.q = q.value; F.shown = STEP; var box = U.$('#fm-list', root); if (!box) return;
@@ -244,7 +297,7 @@
     if (F.q.trim()) addCount(id, 'searches', 1), addCount(id, 's_' + dayKey(0), 1);
     var x = exOf(c.ex), s = st(c), news = ((F.data.news) || []).filter(function (n) { return n.co === id; });
     function person(p, role) { return '<div class="fm-row"><div class="fm-av sm">' + esc((p.name || '?').charAt(0)) + '</div><div><b>' + esc(p.name) + '</b><small>' + esc(role || p.role || '') + (p.since ? ' · since ' + esc(p.since) : '') + '</small>' + (p.before ? '<small>Before: ' + esc(p.before) + '</small>' : '') + '</div></div>'; }
-    var h = '<div class="fm" style="padding:0"><h2 style="margin-bottom:2px">' + esc(c.name) + '</h2><small class="fm-from">' + esc(x.name) + (c.sym ? ' · ' + esc(c.sym) : '') + (c.sector ? ' · ' + esc(c.sector) : '') + '</small>' + (F.data.sample ? '<p class="fm-from">SAMPLE DATA. Made up.</p>' : '') +
+    var h = '<div class="fm" data-fm="' + modeNow() + '" style="padding:0"><h2 style="margin-bottom:2px">' + esc(c.name) + '</h2><small class="fm-from">' + esc(x.name) + (c.sym ? ' · ' + esc(c.sym) : '') + (c.sector ? ' · ' + esc(c.sector) : '') + '</small>' + (F.data.sample ? '<p class="fm-from">SAMPLE DATA. Made up.</p>' : '') +
       '<div class="fm-card" style="--c:' + esc(x.color) + ';margin-top:8px">' + heroHtml(c) + '<div class="fm-line">' + esc(line(c)) + '</div><div class="fm-grid">' + tiles(c) + '</div></div>';
     if (c.about) h += '<div class="fm-sec"><h3>About</h3><p>' + esc(c.about) + '</p></div>';
     var ppl = (c.ceo ? person(c.ceo, 'Chief Executive') : '') + (c.execs || []).map(function (p) { return person(p); }).join('');

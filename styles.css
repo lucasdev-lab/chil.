@@ -429,19 +429,17 @@ table.cmp.big{width:100%;font-size:13px}table.cmp.big th{text-align:right}table.
 .why-list .brow small{font-weight:400}
 .cb.lk{opacity:.55}
 
-/* ---------- Fiba Magazine: its own dark and light look, following the phone ---------- */
-.fm{--fb-bg:#f3f1ea;--fb-card:rgba(255,255,255,.88);--fb-tx:#18212f;--fb-mu:#6b7686;--fb-bd:rgba(0,0,0,.09);--fb-ac:#d97706;padding:10px;border-radius:18px;color:var(--fb-tx);
-  background:linear-gradient(180deg,var(--fb-bg),var(--fb-bg)),var(--fb-bg);position:relative;overflow:hidden}
-.fm:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.55;background:
-  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='520' viewBox='0 0 360 520'%3E%3Cpath d='M0 440 L60 400 L110 420 L170 330 L230 360 L300 260 L360 220' fill='none' stroke='%23f59e0b' stroke-opacity='.35' stroke-width='2'/%3E%3Cpath d='M0 300 L70 320 L130 250 L200 280 L270 180 L360 120' fill='none' stroke='%2322c55e' stroke-opacity='.3' stroke-width='2'/%3E%3Cg fill='%23888' fill-opacity='.18' font-size='11' font-family='sans-serif'%3E%3Ctext x='20' y='60'%3EPB 0.62 %E2%96%B2%3C/text%3E%3Ctext x='250' y='150'%3EPE 5.1%3C/text%3E%3Ctext x='40' y='250'%3E0.48 PB%3C/text%3E%3Ctext x='250' y='480'%3EPE 7.9 %E2%96%BC%3C/text%3E%3C/g%3E%3C/svg%3E") repeat-y center top/360px 520px}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .fm{--fb-bg:#0b1220;--fb-card:rgba(255,255,255,.07);--fb-tx:#eef2f8;--fb-mu:#8fa0b8;--fb-bd:rgba(255,255,255,.1);--fb-ac:#f59e0b}}
-:root[data-theme="dark"] .fm{--fb-bg:#0b1220;--fb-card:rgba(255,255,255,.07);--fb-tx:#eef2f8;--fb-mu:#8fa0b8;--fb-bd:rgba(255,255,255,.1);--fb-ac:#f59e0b}
-.fm>*{position:relative}
+/* ---------- Fiba Magazine: separate cards, light by default, Light / Dark / Auto ---------- */
+.fm{--fb-card:#ffffff;--fb-tx:#18212f;--fb-mu:#5f6b7c;--fb-bd:rgba(0,0,0,.08);--fb-ac:#d97706;padding:0;color:var(--fb-tx)}
+.fm[data-fm="dark"]{--fb-card:#141c2b;--fb-tx:#eef2f8;--fb-mu:#9aabc2;--fb-bd:rgba(255,255,255,.1);--fb-ac:#f59e0b}
+@media (prefers-color-scheme:dark){.fm[data-fm="auto"]{--fb-card:#141c2b;--fb-tx:#eef2f8;--fb-mu:#9aabc2;--fb-bd:rgba(255,255,255,.1);--fb-ac:#f59e0b}}
+.fm-mode{display:flex;gap:6px;justify-content:flex-end;margin:2px 0 4px}.fm-mode button{background:transparent;border:1px solid var(--fb-bd);color:var(--fb-mu);border-radius:99px;padding:3px 10px;font-size:11px}.fm-mode button.on{background:var(--fb-ac);color:#111;border-color:var(--fb-ac);font-weight:700}
+.fm-card,.fm-note>.card,.fm-note>div{box-shadow:0 1px 4px rgba(0,0,0,.08)}
 .fm .in{background:var(--fb-card);color:var(--fb-tx);border-color:var(--fb-bd)}
 .fm-chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0}
 .fm-chip{flex:none;padding:5px 11px;border-radius:99px;border:1px solid var(--fb-bd);background:transparent;color:var(--fb-mu);font-size:12px}
 .fm-chip.on{background:var(--fb-ac);color:#111;border-color:var(--fb-ac);font-weight:700}
-.fm-card{margin:0 0 12px;padding:14px;border-radius:18px;background:var(--fb-card);border:1px solid var(--fb-bd);border-left:4px solid var(--c,var(--fb-ac));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.fm-card{margin:0 0 14px;padding:14px;border-radius:18px;background:var(--fb-card);border:1px solid var(--fb-bd);border-left:4px solid var(--c,var(--fb-ac));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .fm-hd{display:flex;gap:10px;align-items:center}
 .fm-av{width:36px;height:36px;border-radius:50%;background:var(--c,#475569);color:#fff;display:grid;place-items:center;font-weight:800;flex:none}
 .fm-av.sm{width:30px;height:30px;font-size:12px;background:#475569}
