@@ -583,15 +583,36 @@
   A.adminScreen = function () {
     if (!Cloud.isMod()) return;
     var isA = Cloud.isAdmin(), cfg = autoCfg();
-    A.screen('', '<div class="pad"><button class="btn ghost" data-x="back">‹ Back</button><h2>Admin</h2><p class="hint">Only you see this. You see reports and Socials only. Nobody\'s business records, money or stock are visible here.</p>' +
-      '<label class="chk"><input type="checkbox" id="ad-auto"' + (cfg.on ? ' checked' : '') + '> Send a warning automatically when I remove a post</label><textarea class="in" id="ad-msg" style="min-height:60px">' + U.esc(cfg.msg) + '</textarea>' +
-      '<div class="seg" style="margin-top:10px"><button data-at="rep" class="on">Reports</button><button data-at="sus">Suspended</button>' + (isA ? '<button data-at="ppl">People</button>' : '') + '<button data-at="cln">Clean-up</button><button data-at="nw">News</button>' + (isA ? '<button data-at="tm">Team</button>' : '') + '</div><div id="ad-body"><div class="dots"><i></i><i></i><i></i></div></div></div>', function (root) {
-      U.$('[data-x=back]', root).onclick = A.clearScreen;
-      var tab = 'rep';
+    A.screen('', '<div class="pad"><button class="btn ghost" data-x="back">‹ Back</button><h2 id="ad-h">Admin</h2><p class="hint" id="ad-sub"></p><div id="ad-body"></div></div>', function (root) {
+      var tab = null;
+      var SECS = [
+        ['Moderation', [['rep', 'Reports', 'Posts and people that were reported'], ['sus', 'Suspended', 'People whose Socials are switched off'], ['wrn', 'Automatic warning', 'Warn people when you remove a post']]],
+        ['People and team', [['ppl', 'People', 'Everyone who joined, coins and payment status', 1], ['tm', 'Team', 'Extra admins you have chosen', 1]]],
+        ['Content', [['nw', 'Business news', 'Paste text or a PDF and publish it as cards', 1], ['cln', 'Clean-up', 'Delete finished jobs in bunches']]]
+      ];
+      var NAME = { rep: 'Reports', sus: 'Suspended', wrn: 'Automatic warning', ppl: 'People', tm: 'Team', nw: 'Business news', cln: 'Clean-up' };
+      function home() {
+        U.$('#ad-h', root).textContent = 'Admin';
+        U.$('#ad-sub', root).textContent = (isA ? 'Owner' : 'Editor') + ' · You never see anybody\'s business records, money or stock here.';
+        U.$('#ad-body', root).innerHTML = SECS.map(function (g) {
+          var rows = g[1].filter(function (r) { return !r[3] || isA; });
+          return rows.length ? '<h3 style="margin:16px 2px 6px">' + g[0] + '</h3><div class="card" style="padding:4px 0">' + rows.map(function (r) { return '<button class="menu-row" data-at="' + r[0] + '" style="width:100%;text-align:left;display:flex;align-items:center;gap:10px;background:none;border:0;padding:12px 14px;font:inherit;color:inherit;cursor:pointer"><span class="grow"><b>' + r[1] + '</b><br><small class="mute">' + r[2] + '</small></span><span class="chev">›</span></button>'; }).join('<div style="height:1px;background:rgba(0,0,0,.07);margin:0 14px"></div>') + '</div>' : '';
+        }).join('');
+        U.$$('[data-at]', root).forEach(function (b) { b.onclick = function () { tab = b.getAttribute('data-at'); section(); }; });
+      }
+      function section() {
+        U.$('#ad-h', root).textContent = NAME[tab] || 'Admin'; U.$('#ad-sub', root).textContent = '';
+        U.$('#ad-body', root).innerHTML = '<div class="dots"><i></i><i></i><i></i></div>';
+        draw();
+      }
+      U.$('[data-x=back]', root).onclick = function () { if (tab) { tab = null; home(); } else A.clearScreen(); };
       function saveCfg() { jset(AUTO, { on: U.$('#ad-auto', root).checked, msg: U.$('#ad-msg', root).value.trim() || TPL[0] }); }
-      U.$('#ad-auto', root).onchange = saveCfg; U.$('#ad-msg', root).onchange = saveCfg;
-      U.$$('[data-at]', root).forEach(function (b) { b.onclick = function () { tab = b.getAttribute('data-at'); U.$$('[data-at]', root).forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); }; });
-      function draw() { tab === 'rep' ? drawReports() : tab === 'ppl' && isA ? drawPeople() : tab === 'cln' ? drawClean() : tab === 'nw' && isA ? drawNews() : tab === 'tm' && isA ? drawTeam() : drawSus(); }
+      function drawWarn() {
+        U.$('#ad-body', root).innerHTML = '<div class="card"><label class="chk"><input type="checkbox" id="ad-auto"' + (cfg.on ? ' checked' : '') + '> Send a warning automatically when I remove a post</label><textarea class="in" id="ad-msg" style="min-height:70px">' + U.esc(cfg.msg) + '</textarea><p class="hint">This message is sent to the person whose post you removed.</p></div>';
+        U.$('#ad-auto', root).onchange = function () { saveCfg(); cfg = autoCfg(); }; U.$('#ad-msg', root).onchange = function () { saveCfg(); cfg = autoCfg(); };
+      }
+
+      function draw() { tab === 'wrn' ? drawWarn() : tab === 'rep' ? drawReports() : tab === 'ppl' && isA ? drawPeople() : tab === 'cln' ? drawClean() : tab === 'nw' && isA ? drawNews() : tab === 'tm' && isA ? drawTeam() : drawSus(); }
       function drawReports() {
         var box = U.$('#ad-body', root);
         Cloud.db.query(null, 'reports', [], ['at', true], 80).then(function (rs) {
@@ -741,7 +762,7 @@
           U.$$('[data-rs]', box).forEach(function (b) { b.onclick = function () { Cloud.db.del('suspended/' + b.getAttribute('data-rs')).then(drawSus); }; });
         }, function (e) { box.innerHTML = '<p class="err">' + U.esc(errText(e)) + '</p>'; });
       }
-      draw();
+      home();
     });
   };
   function warnSheet(o, after) {

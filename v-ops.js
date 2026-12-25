@@ -142,7 +142,7 @@
     var it = O.item(id), mv = S.D.ops.moves.filter(function (m) { return m.item === id; }).sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); }).slice(0, 8);
     var lab = { 'in': 'came in', finished: 'finished', damaged: 'damaged', home: 'for home', fix: 'corrected' };
     A.sheet('<h2>Fix ' + U.esc(it.name) + '</h2><label class="f">Name</label><input class="in" id="e-n" value="' + U.esc(it.name) + '">' +
-      '<div class="two"><div><label class="f">In stock now</label><input class="in big-in" id="e-q" inputmode="decimal" value="' + it.qty + '"></div><div><label class="f">Cost each (KSh)</label><input class="in big-in" id="e-a" inputmode="decimal" value="' + Math.round(it.avg * 100) / 100 + '"></div></div>' +
+      '<label class="f">Warn me when it is this low or less (optional)</label><input class="in" id="e-m" inputmode="decimal" placeholder="e.g. 5" value="' + (+it.min > 0 ? it.min : '') + '">' + '<div class="two"><div><label class="f">In stock now</label><input class="in big-in" id="e-q" inputmode="decimal" value="' + it.qty + '"></div><div><label class="f">Cost each (KSh)</label><input class="in big-in" id="e-a" inputmode="decimal" value="' + Math.round(it.avg * 100) / 100 + '"></div></div>' +
       '<div class="hint">Changing the count only fixes your stock. It does not count as a sale or a loss.</div><div class="err" id="e"></div><button class="btn block" id="e-s">Save</button>' +
       (mv.length ? '<label class="f" style="margin-top:14px">Recent entries. Tap ✕ to undo one.</label>' + mv.map(function (m) { return '<div class="brow"><span>' + U.fmtDay(m.date) + ' · ' + (lab[m.type] || m.type) + ' ' + K(Math.abs(m.qty)) + (m.type === 'in' ? ' · KSh ' + K(m.cost) : '') + '</span><button class="x" data-u="' + m.id + '" aria-label="Undo">✕</button></div>'; }).join('') : '') +
       '<button class="btn ghost block" id="e-d" style="margin-top:14px;color:var(--red)">Delete this item</button>',
@@ -150,7 +150,7 @@
         U.$('#e-s', b).onclick = function () {
           var n = U.$('#e-n', b).value.trim(), q = C.Calc.evalExpr(U.$('#e-q', b).value), a = C.Calc.evalExpr(U.$('#e-a', b).value);
           if (!n) { U.$('#e', b).textContent = 'Give the item a name.'; return; } if (q == null || q < 0) { U.$('#e', b).textContent = 'How many are in stock now?'; return; }
-          it.name = n; O.fixStock(id, q, a != null && a >= 0 ? a : null); A.closeSheet(); U.toast('Stock fixed'); A.refresh();
+          it.min = Math.max(0, +C.Calc.evalExpr(U.$('#e-m', b).value) || 0); it.name = n; O.fixStock(id, q, a != null && a >= 0 ? a : null); A.closeSheet(); U.toast('Stock fixed'); A.refresh();
         };
         U.$$('[data-u]', b).forEach(function (x) { x.onclick = function () { O.removeEntry('move', x.getAttribute('data-u')); A.closeSheet(); U.toast('Undone'); A.refresh(); editItemSheet(id); }; });
         U.$('#e-d', b).onclick = function () { A.confirm('Delete ' + it.name + '?', 'Its sales and losses stay in your reports. Its stock count goes.', 'Delete', function () { O.deleteItem(id); A.refresh(); }, true); };

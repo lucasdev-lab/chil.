@@ -61,6 +61,7 @@
     return out;
   }
 
+  var shown = 60;
   function resultHTML() {
     var r = results();
     if (!r) return '<div class="empty">Search by name, amount, category, date or M-Pesa code.<br><span class="hint">Examples: "Mama Mboga", "1500", "food", "Nov", "business"</span></div>';
@@ -68,14 +69,16 @@
     if (!n) return '<div class="empty"><b>We are sorry, we couldn\'t find your search.</b>Try a different name, amount or category.</div>';
     var h = '<p class="hint" style="margin:0 0 10px">' + n + (n === 1 ? ' result' : ' results') + '</p>';
     if (r.tx.length) {
-      var sm = A.summarize(r.tx);
-      h += '<div class="card"><h3>Money (' + r.tx.length + ')</h3><div class="row wrap hint" style="margin:0 0 6px"><span>In <b class="pos">' + U.money(sm.inn) + '</b></span><span>Out <b class="neg">' + U.money(sm.spent + sm.saved) + '</b></span></div>';
-      r.tx.slice(0, 60).forEach(function (t) {
+      var ni = 0, no = 0, ai = 0, ao = 0;
+      r.tx.forEach(function (t) { if (t.dir === 'in') { ni++; ai += t.amount; } else if (t.dir === 'out') { no++; ao += t.amount + (t.fee || 0); } });
+      var net = U.round2(ai - ao);
+      h += '<div class="card"><h3>Money (' + r.tx.length + ')</h3><div class="two" style="margin:0 0 8px"><div><small class="mute">Money in · ' + ni + (ni === 1 ? ' payment' : ' payments') + '</small><br><b class="pos">' + U.money(U.round2(ai)) + '</b></div><div><small class="mute">Money out · ' + no + (no === 1 ? ' payment' : ' payments') + '</small><br><b class="neg">' + U.money(U.round2(ao)) + '</b></div></div><p class="hint" style="margin:0 0 6px">Difference: <b class="' + (net >= 0 ? 'pos' : 'neg') + '">' + (net >= 0 ? '+' : '−') + U.money(Math.abs(net)) + '</b></p>';
+      r.tx.slice(0, shown).forEach(function (t) {
         h += '<div class="list-item" data-tx="' + t.code + '" style="cursor:pointer"><div class="grow"><b>' + U.esc(t.name) + '</b><small>' + U.fmtDayYear(t.date) + ' · ' + U.time12(t.time) + ' · ' +
           (t.dir === 'own' ? 'Own money' : U.esc((t.bucket ? U.cap(t.bucket) + ' · ' : '') + (t.tag || (A.needsTag(t) ? 'Not tagged' : '')))) + '</small></div>' +
           '<b class="num ' + (t.dir === 'in' ? 'pos' : t.dir === 'out' ? 'neg' : 'mute') + '">' + (t.dir === 'in' ? '+' : t.dir === 'out' ? '−' : '') + U.money2(t.dir === 'out' ? t.amount + (t.fee || 0) : t.amount) + '</b></div>';
       });
-      if (r.tx.length > 60) h += '<p class="hint">Showing the latest 60. Type more letters to narrow down.</p>';
+      if (r.tx.length > shown) h += '<button class="btn small ghost block" id="q-more">Show 60 more (' + (r.tx.length - shown) + ' left)</button>';
       h += '</div>';
     }
     if (r.debts.length) {
@@ -108,6 +111,7 @@
         U.$$('[data-debt]', res).forEach(function (e) { e.onclick = function () { A.V.debts.open(e.getAttribute('data-debt')); }; });
         U.$$('[data-work]', res).forEach(function (e) { e.onclick = function () { A.go('biz'); }; });
         x.classList.toggle('hide', !q);
+        var mo = U.$('#q-more', res); if (mo) mo.onclick = function () { shown += 60; res.innerHTML = resultHTML(); bind(); };
       }
       var tm = 0;
       var seq = 0;
@@ -116,7 +120,7 @@
         if (q && filled !== S.D.tx.length) { res.innerHTML = '<p class="hint">Getting your records ready to search…</p>'; warm(function () { if (my === seq) { res.innerHTML = resultHTML(); bind(); } }); return; }
         res.innerHTML = resultHTML(); bind();
       }
-      inp.oninput = function () { q = inp.value; x.classList.toggle('hide', !q); clearTimeout(tm); tm = setTimeout(run, S.D.tx.length > 800 ? 250 : 0); };
+      inp.oninput = function () { q = inp.value; shown = 60; x.classList.toggle('hide', !q); clearTimeout(tm); tm = setTimeout(run, S.D.tx.length > 800 ? 250 : 0); };
       warm();
       x.onclick = function () { q = ''; inp.value = ''; clearTimeout(tm); run(); inp.focus(); };
       bind();

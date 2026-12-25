@@ -49,6 +49,8 @@
       var btn = document.createElement('button'); btn.className = 'menu-it'; btn.setAttribute('data-xi', '1'); btn.style.cssText = 'flex:2;min-width:0;margin:0';
       btn.innerHTML = '<span class="grow"><b>Import from Chil automatic reader</b><small>Add payments from a backup file</small></span><span class="chev">›</span>';
       var row = document.createElement('div'); row.setAttribute('data-xi', '1'); row.style.cssText = 'display:flex;gap:8px;align-items:stretch;margin:6px 0';
+      var cap = document.createElement('p'); cap.className = 'hint'; cap.style.cssText = 'margin:6px 2px 0'; cap.textContent = 'Need help installing or using X tracker (Chil automatic reader)? Contact us 👉👉';
+      (b.querySelector('.menu-list') || b).appendChild(cap);
       row.appendChild(btn);
       var num = String((window.CHIL_CONFIG || {}).SELLER_WHATSAPP || '').replace(/\D/g, '');
       if (num) {

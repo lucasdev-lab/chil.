@@ -16,6 +16,7 @@
     if (!A.staffUI()) n += C.Ops.unseenAlerts().length;
     notices().forEach(function (x) { if (!isRead(x.id)) n++; });
     if (A.st && A.st.newVer) n++;
+    if (C.Extras) n += C.Extras.count();
     return n;
   };
 
@@ -69,6 +70,7 @@
       }
       if (A.st.newVer) { any = true; h += '<div class="note new"><span class="nb">' + A.IC.bell + '</span><div class="grow"><b>Chil ' + U.esc(A.st.newVer) + ' is ready</b><p>A newer version is available.</p><button class="btn small" data-n="upd">Update</button></div></div>'; }
       if (A.backupDue && A.backupDue()) { any = true; h += '<div class="note"><span class="nb">' + A.IC.bell + '</span><div class="grow"><b>A good time to save a backup</b><p>It keeps your records safe if your phone is lost.</p><button class="btn small" data-n="bk">Save a backup</button></div></div>'; }
+      var ex = C.Extras ? C.Extras.notes() : ''; if (ex) { any = true; h += ex; }
       notices().forEach(function (x) {
         any = true;
         var nw = !isRead(x.id);
@@ -81,6 +83,7 @@
       notices().forEach(function (x) { markRead(x.id); });
       if (!A.staffUI() && C.Ops.unseenAlerts().length) { setTimeout(function () { (S.D.ops.alerts || []).forEach(function (a) { a.seen = true; }); S.commit('ops'); A.updateBell(); }, 1500); }
       var sk = U.$('[data-n=stk]', root); if (sk) sk.onclick = function () { A.go('stock'); };
+      if (C.Extras) C.Extras.wire(root);
       A.updateBell();
       U.$$('[data-tag]', root).forEach(function (b) { b.onclick = function () { A.tagSheet(b.getAttribute('data-tag')); }; });
       var ut = U.$('[data-n=untag]', root); if (ut) ut.onclick = function () { A.st.onlyUntagged = true; A.st.mPer = 'all'; A.st.month = 'all'; A.go('money'); };
