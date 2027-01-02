@@ -1,0 +1,91 @@
+name: Fiba top 100
+# Once a day. Averages the Forbes and Bloomberg lists and saves data/top100.json.
+on:
+  schedule:
+    - cron: '10 5 * * *'
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  top100:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Get the Bloomberg reader
+        run: npm install --no-save bloombill || true
+      - name: Build the list
+        run: |
+          cat > top100.mjs <<'FIBA_EOF'
+          // Fiba Top 100: averages the Forbes real-time list and the Bloomberg list. Writes data/top100.json.
+          // A source that fails is skipped. If both fail, the old file stays.
+          import fs from 'fs';
+          import { createRequire } from 'module';
+          const require = createRequire(import.meta.url);
+
+          function norm(n) {
+            n = String(n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            n = n.replace(/&.*$/, '').replace(/\band family\b/g, '').replace(/\bfamily\b/g, '').replace(/[^a-z ]/g, ' ');
+            return n.split(/\s+/).filter(Boolean).filter(t => ['jr', 'sr', 'ii', 'iii'].indexOf(t) < 0).sort().join(' ');
+          }
+          function toB(x) { x = +x; if (!(x > 0)) return 0; if (x >= 1e7) return x / 1e9; if (x >= 1000) return x / 1e3; return x; }   // dollars, millions or billions -> billions
+          function extract(j) {
+            var arr = null;
+            (function find(o, d) {
+              if (arr || !o || d > 4) return;
+              if (Array.isArray(o)) { if (o.length >= 20 && typeof o[0] === 'object') { arr = o; return; } o.forEach(x => find(x, d + 1)); }
+              else if (typeof o === 'object') Object.keys(o).forEach(k => find(o[k], d + 1));
+            })(j, 0);
+            if (!arr) return [];
+            return arr.map(o => ({
+              n: o.name || o.personName || o.person || (o.uri && String(o.uri).replace(/-/g, ' ')) || o.id || '',
+              w: toB(o.networth != null ? o.networth : o.netWorth != null ? o.netWorth : o.finalWorth != null ? o.finalWorth : o.worth != null ? o.worth : o.net),
+              co: o.source || o.company || o.industry || ''
+            })).filter(x => x.n && x.w > 0);
+          }
+          function merge(f, b) {
+            var m = {};
+            function add(list, k) { list.forEach(p => { var key = norm(p.n); if (!key) return; var e = m[key] = m[key] || { n: p.n.replace(/\s*(&|and)\s+family.*$/i, '').trim() }; if (!e[k]) e[k] = Math.round(p.w * 10) / 10; if (p.co && !e.co) e.co = String(p.co).slice(0, 60); }); }
+            add(f, 'f'); add(b, 'b');
+            return Object.keys(m).map(k => { var e = m[k]; e.avg = Math.round(((e.f && e.b) ? (e.f + e.b) / 2 : (e.f || e.b)) * 10) / 10; e.src = e.f && e.b ? 'both' : e.f ? 'forbes' : 'bloomberg'; return e; })
+              .sort((a, z) => z.avg - a.avg).slice(0, 100).map((e, i) => Object.assign({ rank: i + 1 }, e));
+          }
+
+          async function getJson(url) { var r = await fetch(url, { headers: { 'user-agent': 'fiba-top100' } }); if (!r.ok) throw new Error(url + ' answered ' + r.status); return r.json(); }
+
+          async function forbes() {
+            if (process.env.TOP_FORBES_FILE) return extract(JSON.parse(fs.readFileSync(process.env.TOP_FORBES_FILE, 'utf8')));
+            var base = 'https://cdn.jsdelivr.net/gh/komed3/rtb-api@main/api/', names = [];
+            try { var idx = await getJson(base + 'list/_index'); names = (Array.isArray(idx) ? idx : Object.keys(idx)).map(x => typeof x === 'string' ? x : (x.id || x.name || x.uri)).filter(Boolean); } catch (e) { console.log('Forbes index:', e.message); }
+            names = names.filter(n => /rtb|real|forbes/i.test(n)).concat(['rtb']).filter((v, i, a) => a.indexOf(v) === i);
+            for (var n of names) { try { var l = extract(await getJson(base + 'list/' + n + '/latest')); if (l.length >= 20) { console.log('Forbes list "' + n + '":', l.length); return l; } } catch (e) { console.log('Forbes "' + n + '":', e.message); } }
+            throw new Error('no usable Forbes list');
+          }
+          async function bloomberg() {
+            if (process.env.TOP_BLOOM_FILE) return extract(JSON.parse(fs.readFileSync(process.env.TOP_BLOOM_FILE, 'utf8')));
+            var mod = require('bloombill'), fn = mod.fetch || (mod.default && mod.default.fetch) || mod;
+            var list = await fn();
+            var out = (Array.isArray(list) ? list : []).map(o => ({ n: o.name, w: toB(o.net), co: '' })).filter(x => x.n && x.w > 0);
+            if (out.length < 20) throw new Error('Bloomberg list too short');
+            return out;
+          }
+
+          var F = [], B = [], okF = false, okB = false;
+          try { F = await forbes(); okF = true; } catch (e) { console.log('Forbes failed:', e.message); }
+          try { B = await bloomberg(); okB = true; } catch (e) { console.log('Bloomberg failed:', e.message); }
+          if (!okF && !okB) { console.log('Both sources failed. Keeping the old file.'); process.exit(0); }
+          var people = merge(F, B);
+          fs.mkdirSync('data', { recursive: true });
+          fs.writeFileSync('data/top100.json', JSON.stringify({ updated: new Date().toISOString(), sources: { forbes: okF, bloomberg: okB }, people }, null, 1));
+          console.log('Wrote', people.length, 'people. Forbes:', okF, 'Bloomberg:', okB);
+
+          FIBA_EOF
+          node top100.mjs
+      - name: Save data/top100.json
+        run: |
+          git config user.name "fiba-top100-job"
+          git config user.email "fiba-top100-job@users.noreply.github.com"
+          git add data/top100.json
+          git diff --staged --quiet || (git commit -m "Top 100" && git push)
