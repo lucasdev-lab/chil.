@@ -588,9 +588,9 @@
       var SECS = [
         ['Moderation', [['rep', 'Reports', 'Posts and people that were reported'], ['sus', 'Suspended', 'People whose Socials are switched off'], ['wrn', 'Automatic warning', 'Warn people when you remove a post']]],
         ['People and team', [['ppl', 'People', 'Everyone who joined, coins and payment status', 1], ['tm', 'Team', 'Extra admins you have chosen', 1]]],
-        ['Content', [['nw', 'Business news', 'Paste text or a PDF and publish it as cards', 1], ['cln', 'Clean-up', 'Delete finished jobs in bunches']]]
+        ['Content', [['nw', 'Business news', 'Paste text or a PDF and publish it as cards', 1], ['top', 'Fiba Top 100', 'Merge the Forbes and Bloomberg lists by hand', 1], ['cln', 'Clean-up', 'Delete finished jobs in bunches']]]
       ];
-      var NAME = { rep: 'Reports', sus: 'Suspended', wrn: 'Automatic warning', ppl: 'People', tm: 'Team', nw: 'Business news', cln: 'Clean-up' };
+      var NAME = { rep: 'Reports', sus: 'Suspended', wrn: 'Automatic warning', ppl: 'People', tm: 'Team', nw: 'Business news', top: 'Fiba Top 100', cln: 'Clean-up' };
       function home() {
         U.$('#ad-h', root).textContent = 'Admin';
         U.$('#ad-sub', root).textContent = (isA ? 'Owner' : 'Editor') + ' · You never see anybody\'s business records, money or stock here.';
@@ -612,7 +612,7 @@
         U.$('#ad-auto', root).onchange = function () { saveCfg(); cfg = autoCfg(); }; U.$('#ad-msg', root).onchange = function () { saveCfg(); cfg = autoCfg(); };
       }
 
-      function draw() { tab === 'wrn' ? drawWarn() : tab === 'rep' ? drawReports() : tab === 'ppl' && isA ? drawPeople() : tab === 'cln' ? drawClean() : tab === 'nw' && isA ? drawNews() : tab === 'tm' && isA ? drawTeam() : drawSus(); }
+      function draw() { tab === 'top' ? drawTop() : tab === 'wrn' ? drawWarn() : tab === 'rep' ? drawReports() : tab === 'ppl' && isA ? drawPeople() : tab === 'cln' ? drawClean() : tab === 'nw' && isA ? drawNews() : tab === 'tm' && isA ? drawTeam() : drawSus(); }
       function drawReports() {
         var box = U.$('#ad-body', root);
         Cloud.db.query(null, 'reports', [], ['at', true], 80).then(function (rs) {
@@ -653,6 +653,27 @@
         }, function (e) { box.innerHTML = '<p class="err">' + U.esc(errText(e)) + '</p>'; });
       }
       /* your extra admins (they moderate but do not see People) and the people who may post in the feed */
+      function drawTop() {
+        var box = U.$('#ad-body', root), F = C.Fiba, cur = F.top;
+        box.innerHTML = '<div class="card"><h3>Fiba Top 100</h3><p class="hint">' + (cur ? 'Now showing: ' + U.esc(((cur.sources || {}).forbes && (cur.sources || {}).bloomberg) ? 'average of both lists' : 'one list only') + ', updated ' + U.esc(String(cur.updated || '').slice(0, 10)) + '.' : 'Nothing published yet.') + ' A daily job can fill this by itself. Use this page when you want to set it yourself or the job is down.</p>' +
+          '<label class="f">Forbes list. One person a line: name, then net worth in billions</label><textarea class="in" id="tp-f" style="min-height:110px" placeholder="Elon Musk, 240.5&#10;Bernard Arnault, 190"></textarea>' +
+          '<label class="f">Bloomberg list. Same way</label><textarea class="in" id="tp-b" style="min-height:110px"></textarea><p class="hint" id="tp-n"></p><button class="btn ghost block" id="tp-pv">Check the merge</button><div id="tp-o"></div><button class="btn block" id="tp-go" style="margin-top:8px">Publish Fiba Top 100</button></div>';
+        var merged = null;
+        function run() {
+          var f = F.parseList(U.$('#tp-f', box).value), b = F.parseList(U.$('#tp-b', box).value);
+          merged = { f: f.length, b: b.length, list: F.mergeTop(f, b) };
+          var both = merged.list.filter(function (x) { return x.src === 'both'; }).length;
+          U.$('#tp-n', box).textContent = 'Read ' + f.length + ' from Forbes and ' + b.length + ' from Bloomberg. ' + both + ' people matched in both lists.';
+          var one = merged.list.filter(function (x) { return x.src !== 'both'; }).slice(0, 15);
+          U.$('#tp-o', box).innerHTML = merged.list.slice(0, 5).map(function (x) { return '<div class="brow"><span>' + x.rank + '. ' + U.esc(x.n) + '</span><b>$' + x.avg + 'B</b></div>'; }).join('') + (one.length ? '<p class="hint">Only on one list (check the spelling if they should match): ' + one.map(function (x) { return U.esc(x.n) + ' (' + x.src + ')'; }).join(', ') + '</p>' : '');
+        }
+        U.$('#tp-pv', box).onclick = run;
+        U.$('#tp-go', box).onclick = function () {
+          run(); if (!merged.list.length) { U.toast('Paste at least one list', 2500); return; }
+          var doc = { updated: new Date().toISOString(), sources: { forbes: merged.f > 0, bloomberg: merged.b > 0 }, people: merged.list };
+          Cloud.db.set('top100/latest', { updated: doc.updated, json: JSON.stringify(doc) }).then(function () { F.top = doc; F.cache = null; U.toast('Published', 2200); }, function (er) { U.toast(errText(er), 4000); });
+        };
+      }
       function drawNews() {
         var box = U.$('#ad-body', root);
         box.innerHTML = '<div class="card"><h3>Business news</h3><p class="hint">Paste one long text, or pick a .txt file. Put a blank line between stories. First line of a story is the headline. Add a line like "Source: Business Daily" if you want. Each story becomes a card in Fiba Magazine.</p><label class="f">Pick a PDF or a .txt file</label><input type="file" id="nw-f" accept=".pdf,.txt,application/pdf,text/plain"><p class="hint" id="nw-s"></p><textarea class="in" id="nw-t" style="min-height:140px" placeholder="Headline one&#10;What happened.&#10;Source: Business Daily&#10;&#10;Headline two&#10;..."></textarea><p class="hint" id="nw-n"></p><button class="btn block" id="nw-go">Publish as cards</button></div><div id="nw-l"></div>';

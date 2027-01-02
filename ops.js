@@ -94,6 +94,29 @@
     D().alerts.push({ id: U.uid(), item: id, name: it.name, by: by(), at: Date.now(), seen: false });
     S.commit('ops');
   };
+  // Items with a daily rate use themselves up by that rate, one 'finished' entry per day (same entry id on every phone, so nothing is counted twice).
+  O.daysLeft = function (it) { return it && +it.rate > 0 ? it.qty / +it.rate : null; };
+  O.autoUse = function () {
+    var today = U.todayISO(), changed = false;
+    D().items.forEach(function (it) {
+      var rate = +it.rate; if (!(rate > 0)) return;
+      if (!it.rateAt) { it.rateAt = today; changed = true; return; }
+      var n = Math.min(60, U.daysBetween(it.rateAt, today)); if (n <= 0) return;
+      var d = it.rateAt, i, was = it.qty;
+      for (i = 0; i < n; i++) {
+        var id = 'au-' + it.id + '-' + d;
+        if (!D().moves.some(function (m) { return m.id === id; }) && it.qty > 0) {
+          var q = Math.min(rate, it.qty), m = { id: id, date: d, item: it.id, type: 'finished', qty: q, cost: U.round2(q * it.avg), unit: it.avg, ts: Date.parse(d + 'T23:59:00') || Date.now(), by: 'Auto', auto: true };
+          D().moves.push(m); it.qty = Math.max(0, U.round2(it.qty - q));
+        }
+        d = U.addDays(d, 1);
+      }
+      it.rateAt = today; changed = true;
+      if (was > 0 && it.qty <= 0) { D().alerts = D().alerts || []; var aid = 'al-' + it.id + '-' + today; if (!D().alerts.some(function (x) { return x.id === aid; })) D().alerts.push({ id: aid, item: it.id, name: it.name, by: 'Auto', at: Date.now(), seen: false, auto: true }); }
+    });
+    if (changed) S.commit('ops');
+    return changed;
+  };
   O.unseenAlerts = function () { return (D().alerts || []).filter(function (a) { return !a.seen; }); };
   O.fixStock = function (id, qty, avg) {
     var it = O.item(id); if (!it) return;

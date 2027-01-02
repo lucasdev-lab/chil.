@@ -144,24 +144,26 @@
       b.groups.forEach(function (g) {
         h += '<div class="card"><div class="row"><h3 class="grow">' + U.esc(g.name) + '</h3><b class="num">' + U.money(g.total) + '</b></div>';
         g.catList.forEach(function (c) {
-          var k = g.name + '|' + c.name, open = !!st.spOpen[k];
+          var k = g.name + '|' + c.name, open = st.spOpen[k] != null ? !!st.spOpen[k] : st.spP.g !== 'all';
           h += '<div class="sp-cat" data-k="' + U.esc(k) + '"><div class="list-item sp-h" style="cursor:pointer"><div class="grow"><b>' + U.esc(c.name) + '</b><small>' + c.items.length + (c.items.length === 1 ? ' item' : ' items') + '</small></div><b class="num">' + U.money(c.total) + '</b><span class="chev">' + (open ? '▲' : '▼') + '</span></div>';
-          if (open) h += c.items.map(function (i) { return '<div class="list-item" style="padding-left:12px"><div class="grow"><span>' + U.esc(i.what) + '</span><small>' + U.fmtDayYear(i.date) + ' · ' + U.esc(i.src) + '</small></div><span class="num">' + U.money2(i.amount) + '</span></div>'; }).join('');
+          if (open) h += c.items.slice(0, st.spLim && st.spLim[k] || 40).map(function (i) { return '<div class="list-item" style="padding-left:12px"><div class="grow"><span>' + U.esc(i.what) + '</span><small>' + U.fmtDayYear(i.date) + ' · ' + U.esc(i.src) + '</small></div><span class="num">' + U.money2(i.amount) + '</span></div>'; }).join('');
+          if (open && c.items.length > (st.spLim && st.spLim[k] || 40)) h += '<button class="btn small ghost block" data-more="' + U.esc(k) + '">Show 40 more (' + (c.items.length - (st.spLim && st.spLim[k] || 40)) + ' left)</button>';
           h += '</div>';
         });
         h += '</div>';
       });
-      return h + '<p class="hint center">Transaction costs (M-Pesa, bank and ATM charges) show as their own category. Tap a category to see when and on what. Categories come from the tags you set in Money.</p>';
+      return h + '<p class="hint center">Transaction costs (M-Pesa, bank and ATM charges) show as their own category. Tap a bar to open that day, month or year, and tap a category to see each payment. Categories come from the tags you set in Money.</p>';
     },
     mount: function (root) {
-      U.$$('[data-sg]', root).forEach(function (x) { x.onclick = function () { st.spG = x.getAttribute('data-sg'); st.spP = { g: 'all' }; A.refresh(); }; });
-      U.$$('[data-sb]', root).forEach(function (x) { x.onclick = function () { st.spP = { g: st.spG, k: x.getAttribute('data-sb') }; st.spCmp = null; A.refresh(); }; });
+      U.$$('[data-sg]', root).forEach(function (x) { x.onclick = function () { st.spG = x.getAttribute('data-sg'); st.spP = { g: 'all' }; st.spOpen = {}; st.spLim = {}; A.refresh(); }; });
+      U.$$('[data-sb]', root).forEach(function (x) { x.onclick = function () { st.spP = { g: st.spG, k: x.getAttribute('data-sb') }; st.spCmp = null; st.spOpen = {}; st.spLim = {}; A.refresh(); };
+      U.$$('[data-more]', root).forEach(function (x) { x.onclick = function () { var k = x.getAttribute('data-more'); st.spLim = st.spLim || {}; st.spLim[k] = (st.spLim[k] || 40) + 40; A.refresh(); }; }); });
       var sa = U.$('#sp-all', root); if (sa) sa.onclick = function () { st.spP = { g: 'all' }; A.refresh(); };
       var sc = U.$('#sp-cmp', root); if (sc) sc.onchange = function () { st.spCmp = { g: st.spP.g, k: sc.value }; A.refresh(); };
       var r = U.$('#sp-rep', root); if (!r) return;
       r.onclick = function () { C.Export.print(A.spendReportHTML(), 'Chil expenditure report'); };
       U.$('#sp-xls', root).onclick = function () { U.download('Chil-expenditure-' + (st.spP.g === 'all' ? 'all-time' : st.spP.k) + '.xlsx', A.spendXLSX(), C.Xlsx.MIME); };
-      U.$$('.sp-h', root).forEach(function (h) { h.onclick = function () { var k = h.parentNode.getAttribute('data-k'); st.spOpen[k] = !st.spOpen[k]; A.refresh(); }; });
+      U.$$('.sp-h', root).forEach(function (h) { h.onclick = function () { var k = h.parentNode.getAttribute('data-k'), cur = st.spOpen[k] != null ? !!st.spOpen[k] : st.spP.g !== 'all'; st.spOpen[k] = !cur; A.refresh(); }; });
     }
   };
 })();

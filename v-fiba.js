@@ -20,6 +20,7 @@
     F.loading = true;
     var url = (sampleOn() ? 'data/market-sample.json' : 'data/market.json') + '?d=' + dayKey(0);
     var src = sampleOn() && C.SAMPLE ? Promise.resolve(JSON.parse(JSON.stringify(C.SAMPLE))) : fetch(url, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('none'); return r.json(); });
+    topLoad().then(function () { F.cache = null; if (A.st.tab === 'soc') A.refresh(); });
     src.then(function (j) {
       j.companies = (j.companies || []).filter(function (c) { return c && c.id && c.name; }); j.news = j.news || []; j.exchanges = j.exchanges || {};
       F.data = j; F.err = '';
@@ -28,6 +29,53 @@
       return ok() ? Cloud.db.query(null, 'mstats', [], null, 400).then(function (rows) { var m = {}; rows.forEach(function (r) { m[r.id] = r; }); F.stats = m; }, function () { /* counters are optional */ }) : null;
     }).then(function () { F.loading = false; F.loaded = true; F.cache = null; if (A.st.tab === 'soc') A.refresh(); });
   };
+  // ---- Fiba Top 100: the average of the Forbes and Bloomberg lists ----
+  function nkey(n) {
+    n = String(n || '').toLowerCase(); try { n = n.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { /* old phone */ }
+    n = n.replace(/&.*$/, '').replace(/\band family\b/g, '').replace(/\bfamily\b/g, '').replace(/[^a-z ]/g, ' ');
+    return n.split(/\s+/).filter(Boolean).filter(function (t) { return ['jr', 'sr', 'ii', 'iii'].indexOf(t) < 0; }).sort().join(' ');
+  }
+  // one line per person: "Name, 215.3" or "1. Name $215B" (billions by default, "M" for millions)
+  F.parseList = function (text) {
+    var out = [];
+    String(text || '').split('\n').forEach(function (l) {
+      l = l.replace(/\$/g, '').trim(); var m = /(\d+(?:[.,]\d+)?)\s*(bn|b|billion|m|million)?\s*$/i.exec(l); if (!m) return;
+      var w = parseFloat(m[1].replace(',', '.')); if (m[2] && /^m/i.test(m[2])) w /= 1000;
+      var n = l.slice(0, m.index).replace(/^\s*\d+[.)]?\s+/, '').replace(/[,;:\-–—|\t]+\s*$/, '').trim();
+      if (n && w > 0) out.push({ n: n, w: w });
+    });
+    return out;
+  };
+  F.mergeTop = function (f, b) {
+    var m = {};
+    function add(list, k) { list.forEach(function (p) { var key = nkey(p.n); if (!key) return; var e = m[key] = m[key] || { n: p.n.replace(/\s*(&|and)\s+family.*$/i, '').trim() }; if (!e[k]) e[k] = Math.round(p.w * 10) / 10; }); }
+    add(f, 'f'); add(b, 'b');
+    return Object.keys(m).map(function (k) { var e = m[k]; e.avg = Math.round(((e.f && e.b) ? (e.f + e.b) / 2 : (e.f || e.b)) * 10) / 10; e.src = e.f && e.b ? 'both' : e.f ? 'forbes' : 'bloomberg'; return e; })
+      .sort(function (a, z) { return z.avg - a.avg; }).slice(0, 100).map(function (e, i) { e.rank = i + 1; return e; });
+  };
+  function topLoad() {
+    var a = fetch('data/top100.json?d=' + dayKey(0), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }, function () { return null; });
+    var b = ok() ? Cloud.db.query(null, 'top100', [], null, 1).then(function (r) { try { return r[0] ? JSON.parse(r[0].json) : null; } catch (e) { return null; } }, function () { return null; }) : Promise.resolve(null);
+    return Promise.all([a, b]).then(function (r) {
+      var best = null; r.forEach(function (x) { if (x && x.people && x.people.length && (!best || String(x.updated) > String(best.updated))) best = x; });
+      F.top = best;
+    });
+  }
+  function topCard() {
+    var t = F.top; if (!t || !t.people || !t.people.length) return '';
+    var p = t.people.slice(0, 3);
+    return '<div class="fm-card fm-top"><span class="fm-tag" style="position:static">FIBA TOP 100</span><div class="fm-line" style="font-style:normal;margin:4px 0 8px">The world\'s richest, averaged from Bloomberg and Forbes</div>' + p.map(function (x) { return '<div class="fm-rk"><b>' + x.rank + '</b><span class="grow">' + esc(x.n) + '</span><b>$' + x.avg + 'B</b></div>'; }).join('') + '<button class="btn small block" id="fm-top" style="margin-top:8px">See all ' + t.people.length + '</button><div class="fm-ft"><span>' + esc(topSrc(t)) + '</span></div></div>';
+  }
+  function topSrc(t) { var s = t.sources || {}; return (s.forbes && s.bloomberg ? 'Average of Bloomberg and Forbes' : s.forbes ? 'Forbes only today' : s.bloomberg ? 'Bloomberg only today' : 'Bloomberg and Forbes') + ' · ' + (t.updated ? ago(t.updated) : ''); }
+  function topSheet() {
+    var t = F.top; if (!t) return; var n = 25;
+    function draw(b) {
+      b.innerHTML = '<h2>Fiba Top 100</h2><p class="hint">' + esc(topSrc(t)) + '. Net worth in billions of US dollars.</p>' + t.people.slice(0, n).map(function (x) { return '<div class="brow"><span><b>' + x.rank + '.</b> ' + esc(x.n) + (x.co ? '<small class="mute" style="display:block">' + esc(x.co) + '</small>' : '') + '<small class="mute" style="display:block">' + (x.b ? 'Bloomberg $' + x.b + 'B' : 'Bloomberg: not on list') + ' · ' + (x.f ? 'Forbes $' + x.f + 'B' : 'Forbes: not on list') + '</small></span><b>$' + x.avg + 'B</b></div>'; }).join('') + (t.people.length > n ? '<button class="btn small ghost block" id="fm-topmore">Show 25 more</button>' : '') + '<div class="gap"></div><button class="btn ghost block" data-close="1">Close</button>';
+      var m = U.$('#fm-topmore', b); if (m) m.onclick = function () { n += 25; draw(b); };
+      var c = U.$('[data-close]', b); if (c) c.onclick = A.closeSheet;
+    }
+    A.sheet('<div id="fm-topbody"></div>', function (b) { draw(U.$('#fm-topbody', b)); });
+  }
   F.reload = function () { F.loaded = false; F.cache = null; F.shown = STEP; F.load(true); };
 
   /* ---------- the mixed order ---------- */
@@ -205,6 +253,7 @@
     var d = F.data, h = '<div class="fm" data-fm="' + modeNow() + '">' + modeBar();
     if (!d) return h + '<div class="dots"><i></i><i></i><i></i></div></div>';
     var exs = Object.keys(d.exchanges || {});
+    h += topCard();
     h += '<div class="fm-bar"><input class="in" id="fm-q" type="search" placeholder="Search companies" value="' + esc(F.q) + '"></div>';
     h += '<div class="fm-chips"><button class="fm-chip' + (F.ex === 'all' ? ' on' : '') + '" data-fx="all">All</button>' + exs.map(function (e) { return '<button class="fm-chip' + (F.ex === e ? ' on' : '') + '" data-fx="' + esc(e) + '">' + esc(d.exchanges[e].name || e) + '</button>'; }).join('') + '</div>';
     if (d.sample) h += '<p class="fm-from" style="text-align:center">SAMPLE DATA. These companies and numbers are made up.</p>';
@@ -271,6 +320,7 @@
     F.cache = null;
   }
   F.mount = function (root) {
+    var tb = U.$('#fm-top', root); if (tb) tb.onclick = topSheet;
     U.$$('[data-fmm]', root).forEach(function (b) { b.onclick = function () { jset('chil.fm.mode', b.getAttribute('data-fmm')); A.refresh(); }; });
     if (F.focus) { var fc = F.focus; F.focus = null; setTimeout(function () { var el = fc === 'news' ? U.$('.fm-news', root) : fc === 'biz' ? U.$('.fm-bn', root) : null; if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 250); }
     var q = U.$('#fm-q', root);

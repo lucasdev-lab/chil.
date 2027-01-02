@@ -461,3 +461,4 @@ table.cmp.big{width:100%;font-size:13px}table.cmp.big th{text-align:right}table.
 .st-c{background:none;border:0;padding:0;width:72px;text-align:center;font:inherit;color:inherit;cursor:pointer}
 .st-r{display:flex;align-items:center;justify-content:center;width:52px;height:52px;margin:0 auto 4px;border-radius:50%;font-size:24px;background:var(--card,#fff);box-shadow:0 0 0 3px var(--accent,#11877f)}
 .st-c small{display:block;font-size:11px;line-height:1.2}
+.fm-rk{display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--fb-bd)}.fm-rk>b:first-child{width:26px;color:var(--fb-ac)}

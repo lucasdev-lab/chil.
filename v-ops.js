@@ -123,7 +123,7 @@
       var mx = Math.max.apply(null, its.map(function (i) { return i.max || i.qty; }).concat([1]));
       h += its.map(function (i) {
         var low = i.qty <= 0 || (i.low && i.qty <= i.low);
-        return '<div class="it"><div class="g"><button class="nm" data-edit="' + i.id + '">' + U.esc(i.name) + ' <span class="mute">edit</span></button><div class="left' + (low ? ' low' : '') + '">' + (i.qty <= 0 ? 'Finished' : K(i.qty) + (i.unit ? ' ' + U.esc(i.unit) : '') + ' left') + '</div><div class="bar"><i style="width:' + Math.min(100, Math.round(i.qty / (i.max || mx) * 100)) + '%;' + (low ? 'background:#E08A00' : '') + '"></i></div></div>' +
+        return '<div class="it"><div class="g"><button class="nm" data-edit="' + i.id + '">' + U.esc(i.name) + ' <span class="mute">edit</span></button><div class="left' + (low ? ' low' : '') + '">' + (i.qty <= 0 ? 'Finished' : K(i.qty) + (i.unit ? ' ' + U.esc(i.unit) : '') + ' left' + (+i.rate > 0 ? ' · about ' + Math.max(0, Math.ceil(i.qty / i.rate)) + ' days (' + K(i.rate) + ' a day)' : '')) + '</div><div class="bar"><i style="width:' + Math.min(100, Math.round(i.qty / (i.max || mx) * 100)) + '%;' + (low ? 'background:#E08A00' : '') + '"></i></div></div>' +
           (i.qty > 0 || A.staffUI() ? '<button class="fin" data-fin="' + i.id + '">Finished</button>' : '') + '<button class="minus" data-out="' + i.id + '" aria-label="Take ' + U.esc(i.name) + ' out">−</button><button class="plus-s" data-in="' + i.id + '" aria-label="Restock ' + U.esc(i.name) + '">' + ic('<path d="M12 5v14M5 12h14"/>', 24) + '</button></div>';
       }).join('');
       if (!A.staffUI()) h += '<button class="btn ghost block" data-add="1" style="margin-top:8px">' + (its.length ? 'Add another item' : 'Add your first item') + '</button>';
@@ -142,7 +142,7 @@
     var it = O.item(id), mv = S.D.ops.moves.filter(function (m) { return m.item === id; }).sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); }).slice(0, 8);
     var lab = { 'in': 'came in', finished: 'finished', damaged: 'damaged', home: 'for home', fix: 'corrected' };
     A.sheet('<h2>Fix ' + U.esc(it.name) + '</h2><label class="f">Name</label><input class="in" id="e-n" value="' + U.esc(it.name) + '">' +
-      '<label class="f">Warn me when it is this low or less (optional)</label><input class="in" id="e-m" inputmode="decimal" placeholder="e.g. 5" value="' + (+it.min > 0 ? it.min : '') + '">' + '<div class="two"><div><label class="f">In stock now</label><input class="in big-in" id="e-q" inputmode="decimal" value="' + it.qty + '"></div><div><label class="f">Cost each (KSh)</label><input class="in big-in" id="e-a" inputmode="decimal" value="' + Math.round(it.avg * 100) / 100 + '"></div></div>' +
+      '<label class="f">It sells about this many a day (optional)</label><input class="in" id="e-r" inputmode="decimal" placeholder="e.g. 5" value="' + (+it.rate > 0 ? it.rate : '') + '"><p class="hint" style="margin:2px 0 8px">Chil then uses the stock up by itself each day, tells you before it finishes and when it finishes. You confirm the rate once a week.</p>' + '<label class="f">Warn me when it is this low or less (optional)</label><input class="in" id="e-m" inputmode="decimal" placeholder="e.g. 5" value="' + (+it.min > 0 ? it.min : '') + '">' + '<div class="two"><div><label class="f">In stock now</label><input class="in big-in" id="e-q" inputmode="decimal" value="' + it.qty + '"></div><div><label class="f">Cost each (KSh)</label><input class="in big-in" id="e-a" inputmode="decimal" value="' + Math.round(it.avg * 100) / 100 + '"></div></div>' +
       '<div class="hint">Changing the count only fixes your stock. It does not count as a sale or a loss.</div><div class="err" id="e"></div><button class="btn block" id="e-s">Save</button>' +
       (mv.length ? '<label class="f" style="margin-top:14px">Recent entries. Tap ✕ to undo one.</label>' + mv.map(function (m) { return '<div class="brow"><span>' + U.fmtDay(m.date) + ' · ' + (lab[m.type] || m.type) + ' ' + K(Math.abs(m.qty)) + (m.type === 'in' ? ' · KSh ' + K(m.cost) : '') + '</span><button class="x" data-u="' + m.id + '" aria-label="Undo">✕</button></div>'; }).join('') : '') +
       '<button class="btn ghost block" id="e-d" style="margin-top:14px;color:var(--red)">Delete this item</button>',
@@ -150,7 +150,7 @@
         U.$('#e-s', b).onclick = function () {
           var n = U.$('#e-n', b).value.trim(), q = C.Calc.evalExpr(U.$('#e-q', b).value), a = C.Calc.evalExpr(U.$('#e-a', b).value);
           if (!n) { U.$('#e', b).textContent = 'Give the item a name.'; return; } if (q == null || q < 0) { U.$('#e', b).textContent = 'How many are in stock now?'; return; }
-          it.min = Math.max(0, +C.Calc.evalExpr(U.$('#e-m', b).value) || 0); it.name = n; O.fixStock(id, q, a != null && a >= 0 ? a : null); A.closeSheet(); U.toast('Stock fixed'); A.refresh();
+          it.min = Math.max(0, +C.Calc.evalExpr(U.$('#e-m', b).value) || 0); var nr = Math.max(0, +C.Calc.evalExpr(U.$('#e-r', b).value) || 0); if (nr !== (+it.rate || 0)) { it.rate = nr; it.rateOk = U.todayISO(); it.rateAt = nr > 0 ? U.todayISO() : null; } it.name = n; O.fixStock(id, q, a != null && a >= 0 ? a : null); A.closeSheet(); U.toast('Stock fixed'); A.refresh();
         };
         U.$$('[data-u]', b).forEach(function (x) { x.onclick = function () { O.removeEntry('move', x.getAttribute('data-u')); A.closeSheet(); U.toast('Undone'); A.refresh(); editItemSheet(id); }; });
         U.$('#e-d', b).onclick = function () { A.confirm('Delete ' + it.name + '?', 'Its sales and losses stay in your reports. Its stock count goes.', 'Delete', function () { O.deleteItem(id); A.refresh(); }, true); };
@@ -631,11 +631,24 @@
   function whySheet(metric, a, b, label) {
     var R = recsFor(metric, a, b), tot = 0, lim = 100, h;
     R.rows.forEach(function (x) { tot += x.v; });
-    h = '<h2>' + U.esc(WHY_T[metric] || 'Where this comes from') + '</h2><p class="mute">' + U.esc(label || '') + '</p><div class="banner">' + U.esc(R.rule) + '</div>';
+    var pay = S.D.tx.filter(function (r) { return r.date >= a && r.date <= b; }).sort(function (x, y) { return (y.ts || y.date) < (x.ts || x.date) ? -1 : 1; });
+    var ni = 0, no = 0, ai = 0, ao = 0; pay.forEach(function (r) { if (r.dir === 'in') { ni++; ai += r.amount; } else if (r.dir === 'out') { no++; ao += r.amount + (r.fee || 0); } });
+    var net = U.round2(ai - ao);
+    h = '<h2>' + U.esc(WHY_T[metric] || 'Where this comes from') + '</h2><p class="mute">' + U.esc(label || '') + '</p>' +
+      '<div class="card"><div class="two"><div><small class="mute">Money in · ' + ni + (ni === 1 ? ' payment' : ' payments') + '</small><br><b class="pos">' + U.money(U.round2(ai)) + '</b></div><div><small class="mute">Money out · ' + no + (no === 1 ? ' payment' : ' payments') + '</small><br><b class="neg">' + U.money(U.round2(ao)) + '</b></div></div><p class="hint" style="margin:6px 0 0">Difference: <b class="' + (net >= 0 ? 'pos' : 'neg') + '">' + (net >= 0 ? '+' : '−') + U.money(Math.abs(net)) + '</b></p>' + (pay.length ? '<div id="wy-pay" style="margin-top:8px"></div>' : '<p class="hint">No M-Pesa or bank payments in this period.</p>') + '</div><div class="banner">' + U.esc(R.rule) + '</div>';
     if (R.sum) h += '<div class="card">' + R.sum.map(function (x) { return '<div class="brow"><span>' + (x[2] ? '' : '<b>') + x[0] + (x[2] ? '' : '</b>') + '</span><b class="' + (x[1] < 0 ? 'dn' : '') + '">' + K(x[1]) + '</b></div>'; }).join('') + '</div><p class="hint">Tap Sales, Running costs and the others in the table to see each record behind them.</p>';
     else if (!R.rows.length) h += '<p class="mute">No records in this period.</p>';
     else h += '<div class="brow" style="margin-top:8px"><span><b>' + R.rows.length + ' record' + (R.rows.length > 1 ? 's' : '') + '</b></span><b>KSh ' + K(tot) + '</b></div><div class="why-list">' + R.rows.slice(0, lim).map(function (x) { return '<div class="brow"><span>' + U.esc(x.n) + '<small class="mute" style="display:block">' + U.fmtDay(x.d) + ' · ' + U.esc(x.s) + '</small></span><b>' + K(x.v) + '</b></div>'; }).join('') + '</div>' + (R.rows.length > lim ? '<p class="hint">Showing the newest ' + lim + ' of ' + R.rows.length + '. Download the Excel from Compare for all of them.</p>' : '');
-    A.sheet(h + '<div class="gap"></div><button class="btn ghost block" data-close="1">Close</button>', function (b) { var c = U.$('[data-close]', b); if (c) c.onclick = A.closeSheet; });
+    A.sheet(h + '<div class="gap"></div><button class="btn ghost block" data-close="1">Close</button>', function (b) {
+      var c = U.$('[data-close]', b); if (c) c.onclick = A.closeSheet;
+      var box = U.$('#wy-pay', b), shown = 40;
+      function drawPay() {
+        if (!box) return;
+        box.innerHTML = pay.slice(0, shown).map(function (r) { return '<div class="brow"><span>' + U.esc(r.name || r.code || 'Payment') + '<small class="mute" style="display:block">' + U.esc(U.fmtDayYear(r.date) + (r.time ? ' · ' + r.time : '') + (r.tag ? ' · ' + r.tag : ' · not tagged')) + '</small></span><b class="' + (r.dir === 'in' ? 'up' : 'dn') + '">' + (r.dir === 'in' ? '+' : '−') + K(r.amount) + '</b></div>'; }).join('') + (pay.length > shown ? '<button class="btn small ghost block" id="wy-more">Show 40 more (' + (pay.length - shown) + ' left)</button>' : '');
+        var m = U.$('#wy-more', box); if (m) m.onclick = function () { shown += 40; drawPay(); };
+      }
+      drawPay();
+    });
   }
   function why(metric, a, b, label, html) { return '<b class="why" data-why="' + metric + '" data-a="' + a + '" data-b="' + b + '" data-l="' + U.esc(label) + '">' + html + '</b>'; }
   function balWhy(kind) {
