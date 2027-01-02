@@ -1,0 +1,809 @@
+{
+ "updated": "2027-01-02T11:20:52.246Z",
+ "sources": {
+  "forbes": true,
+  "bloomberg": false
+ },
+ "people": [
+  {
+   "rank": 1,
+   "n": "Elon Musk",
+   "f": 891.9,
+   "co": "Tesla,SpaceX",
+   "avg": 891.9,
+   "src": "forbes"
+  },
+  {
+   "rank": 2,
+   "n": "Larry Page",
+   "f": 277.2,
+   "co": "Google",
+   "avg": 277.2,
+   "src": "forbes"
+  },
+  {
+   "rank": 3,
+   "n": "Jeff Bezos",
+   "f": 267.6,
+   "co": "Amazon",
+   "avg": 267.6,
+   "src": "forbes"
+  },
+  {
+   "rank": 4,
+   "n": "Sergey Brin",
+   "f": 255.8,
+   "co": "Google",
+   "avg": 255.8,
+   "src": "forbes"
+  },
+  {
+   "rank": 5,
+   "n": "Michael Dell",
+   "f": 240.6,
+   "co": "Dell Technologies",
+   "avg": 240.6,
+   "src": "forbes"
+  },
+  {
+   "rank": 6,
+   "n": "Mark Zuckerberg",
+   "f": 196.6,
+   "co": "Facebook",
+   "avg": 196.6,
+   "src": "forbes"
+  },
+  {
+   "rank": 7,
+   "n": "Larry Ellison",
+   "f": 192.5,
+   "co": "Oracle",
+   "avg": 192.5,
+   "src": "forbes"
+  },
+  {
+   "rank": 8,
+   "n": "Jensen Huang",
+   "f": 190.6,
+   "co": "Semiconductors",
+   "avg": 190.6,
+   "src": "forbes"
+  },
+  {
+   "rank": 9,
+   "n": "Steve Ballmer",
+   "f": 155.3,
+   "co": "Microsoft",
+   "avg": 155.3,
+   "src": "forbes"
+  },
+  {
+   "rank": 10,
+   "n": "Amancio Ortega",
+   "f": 148.2,
+   "co": "Zara",
+   "avg": 148.2,
+   "src": "forbes"
+  },
+  {
+   "rank": 11,
+   "n": "Warren Buffett",
+   "f": 143.3,
+   "co": "Berkshire Hathaway",
+   "avg": 143.3,
+   "src": "forbes"
+  },
+  {
+   "rank": 12,
+   "n": "Bernard Arnault",
+   "f": 141.6,
+   "co": "LVMH",
+   "avg": 141.6,
+   "src": "forbes"
+  },
+  {
+   "rank": 13,
+   "n": "Rob Walton",
+   "f": 127.1,
+   "co": "Walmart",
+   "avg": 127.1,
+   "src": "forbes"
+  },
+  {
+   "rank": 14,
+   "n": "Jim Walton",
+   "f": 126.3,
+   "co": "Walmart",
+   "avg": 126.3,
+   "src": "forbes"
+  },
+  {
+   "rank": 15,
+   "n": "Carlos Slim Helu",
+   "f": 122.9,
+   "co": "Telecom",
+   "avg": 122.9,
+   "src": "forbes"
+  },
+  {
+   "rank": 16,
+   "n": "Alice Walton",
+   "f": 116.2,
+   "co": "Walmart",
+   "avg": 116.2,
+   "src": "forbes"
+  },
+  {
+   "rank": 17,
+   "n": "Changpeng Zhao",
+   "f": 114.6,
+   "co": "Cryptocurrency exchange",
+   "avg": 114.6,
+   "src": "forbes"
+  },
+  {
+   "rank": 18,
+   "n": "Thomas Peterffy",
+   "f": 112.2,
+   "co": "Discount brokerage",
+   "avg": 112.2,
+   "src": "forbes"
+  },
+  {
+   "rank": 19,
+   "n": "Bill Gates",
+   "f": 110.1,
+   "co": "Microsoft",
+   "avg": 110.1,
+   "src": "forbes"
+  },
+  {
+   "rank": 20,
+   "n": "Michael Bloomberg",
+   "f": 109.4,
+   "co": "Bloomberg LP",
+   "avg": 109.4,
+   "src": "forbes"
+  },
+  {
+   "rank": 21,
+   "n": "Zhang Yiming",
+   "f": 100.8,
+   "co": "TikTok",
+   "avg": 100.8,
+   "src": "forbes"
+  },
+  {
+   "rank": 22,
+   "n": "Francoise Bettencourt Meyers",
+   "f": 95.8,
+   "co": "L'Oréal",
+   "avg": 95.8,
+   "src": "forbes"
+  },
+  {
+   "rank": 23,
+   "n": "Giancarlo Devasini",
+   "f": 89.3,
+   "co": "Cryptocurrency",
+   "avg": 89.3,
+   "src": "forbes"
+  },
+  {
+   "rank": 24,
+   "n": "Mukesh Ambani",
+   "f": 88.1,
+   "co": "Diversified",
+   "avg": 88.1,
+   "src": "forbes"
+  },
+  {
+   "rank": 25,
+   "n": "Julia Koch",
+   "f": 84.6,
+   "co": "Koch,Inc.",
+   "avg": 84.6,
+   "src": "forbes"
+  },
+  {
+   "rank": 26,
+   "n": "Gautam Adani",
+   "f": 79.5,
+   "co": "Infrastructure,commodities",
+   "avg": 79.5,
+   "src": "forbes"
+  },
+  {
+   "rank": 27,
+   "n": "Charles Koch",
+   "f": 76.9,
+   "co": "Koch,Inc.",
+   "avg": 76.9,
+   "src": "forbes"
+  },
+  {
+   "rank": 28,
+   "n": "Germán Larrea Mota Velasco",
+   "f": 72.1,
+   "co": "Mining",
+   "avg": 72.1,
+   "src": "forbes"
+  },
+  {
+   "rank": 29,
+   "n": "Jeff Yass",
+   "f": 67.4,
+   "co": "Trading,investments",
+   "avg": 67.4,
+   "src": "forbes"
+  },
+  {
+   "rank": 30,
+   "n": "Zhong Shanshan",
+   "f": 62.9,
+   "co": "Beverages,pharmaceuticals",
+   "avg": 62.9,
+   "src": "forbes"
+  },
+  {
+   "rank": 31,
+   "n": "Dieter Schwarz",
+   "f": 62.8,
+   "co": "Retail",
+   "avg": 62.8,
+   "src": "forbes"
+  },
+  {
+   "rank": 32,
+   "n": "Masayoshi Son",
+   "f": 62.5,
+   "co": "Telecom,Investments",
+   "avg": 62.5,
+   "src": "forbes"
+  },
+  {
+   "rank": 33,
+   "n": "Tadashi Yanai",
+   "f": 62.4,
+   "co": "Fashion retail",
+   "avg": 62.4,
+   "src": "forbes"
+  },
+  {
+   "rank": 34,
+   "n": "Robin Zeng",
+   "f": 58.7,
+   "co": "Batteries",
+   "avg": 58.7,
+   "src": "forbes"
+  },
+  {
+   "rank": 35,
+   "n": "Ken Griffin",
+   "f": 53.1,
+   "co": "Hedge funds",
+   "avg": 53.1,
+   "src": "forbes"
+  },
+  {
+   "rank": 36,
+   "n": "Iris Fontbona",
+   "f": 50.5,
+   "co": "Mining",
+   "avg": 50.5,
+   "src": "forbes"
+  },
+  {
+   "rank": 37,
+   "n": "Li Ka-shing",
+   "f": 49.4,
+   "co": "Diversified",
+   "avg": 49.4,
+   "src": "forbes"
+  },
+  {
+   "rank": 38,
+   "n": "Ma Huateng",
+   "f": 48.6,
+   "co": "Online games",
+   "avg": 48.6,
+   "src": "forbes"
+  },
+  {
+   "rank": 39,
+   "n": "Giovanni Ferrero",
+   "f": 48,
+   "co": "Nutella,chocolates",
+   "avg": 48,
+   "src": "forbes"
+  },
+  {
+   "rank": 40,
+   "n": "Gianluigi Aponte",
+   "f": 45.5,
+   "co": "Shipping",
+   "avg": 45.5,
+   "src": "forbes"
+  },
+  {
+   "rank": 41,
+   "n": "Rafaela Aponte-Diamant",
+   "f": 45.5,
+   "co": "Shipping",
+   "avg": 45.5,
+   "src": "forbes"
+  },
+  {
+   "rank": 42,
+   "n": "Stephen Schwarzman",
+   "f": 45.4,
+   "co": "Investments",
+   "avg": 45.4,
+   "src": "forbes"
+  },
+  {
+   "rank": 43,
+   "n": "Mark Mateschitz",
+   "f": 45.1,
+   "co": "Red Bull",
+   "avg": 45.1,
+   "src": "forbes"
+  },
+  {
+   "rank": 44,
+   "n": "Lukas Walton",
+   "f": 43.7,
+   "co": "Walmart",
+   "avg": 43.7,
+   "src": "forbes"
+  },
+  {
+   "rank": 45,
+   "n": "Jacqueline Mars",
+   "f": 43,
+   "co": "Candy,pet food",
+   "avg": 43,
+   "src": "forbes"
+  },
+  {
+   "rank": 46,
+   "n": "John Mars",
+   "f": 43,
+   "co": "Candy,pet food",
+   "avg": 43,
+   "src": "forbes"
+  },
+  {
+   "rank": 47,
+   "n": "Andrea Pignataro",
+   "f": 42,
+   "co": "Financial software",
+   "avg": 42,
+   "src": "forbes"
+  },
+  {
+   "rank": 48,
+   "n": "Abigail Johnson",
+   "f": 41.6,
+   "co": "Fidelity",
+   "avg": 41.6,
+   "src": "forbes"
+  },
+  {
+   "rank": 49,
+   "n": "William Ding",
+   "f": 41,
+   "co": "Online games",
+   "avg": 41,
+   "src": "forbes"
+  },
+  {
+   "rank": 50,
+   "n": "Savitri Jindal",
+   "f": 40.4,
+   "co": "Steel",
+   "avg": 40.4,
+   "src": "forbes"
+  },
+  {
+   "rank": 51,
+   "n": "Liang Wenfeng",
+   "f": 39.8,
+   "co": "AI,hedge fund",
+   "avg": 39.8,
+   "src": "forbes"
+  },
+  {
+   "rank": 52,
+   "n": "Andreas von Bechtolsheim",
+   "f": 39.5,
+   "co": "Google",
+   "avg": 39.5,
+   "src": "forbes"
+  },
+  {
+   "rank": 53,
+   "n": "Alain Wertheimer",
+   "f": 39.4,
+   "co": "Chanel",
+   "avg": 39.4,
+   "src": "forbes"
+  },
+  {
+   "rank": 54,
+   "n": "Gerard Wertheimer",
+   "f": 39.4,
+   "co": "Chanel",
+   "avg": 39.4,
+   "src": "forbes"
+  },
+  {
+   "rank": 55,
+   "n": "He Xiangjian",
+   "f": 38.2,
+   "co": "Home appliances",
+   "avg": 38.2,
+   "src": "forbes"
+  },
+  {
+   "rank": 56,
+   "n": "Jean-Louis van der Velde",
+   "f": 38,
+   "co": "Cryptocurrency",
+   "avg": 38,
+   "src": "forbes"
+  },
+  {
+   "rank": 57,
+   "n": "Paolo Ardoino",
+   "f": 38,
+   "co": "Cryptocurrency",
+   "avg": 38,
+   "src": "forbes"
+  },
+  {
+   "rank": 58,
+   "n": "Eric Schmidt",
+   "f": 37.8,
+   "co": "Google",
+   "avg": 37.8,
+   "src": "forbes"
+  },
+  {
+   "rank": 59,
+   "n": "Alexey Mordashov",
+   "f": 36.9,
+   "co": "Steel,investments",
+   "avg": 36.9,
+   "src": "forbes"
+  },
+  {
+   "rank": 60,
+   "n": "Pham Nhat Vuong",
+   "f": 36.6,
+   "co": "Diversified",
+   "avg": 36.6,
+   "src": "forbes"
+  },
+  {
+   "rank": 61,
+   "n": "Eyal Ofer",
+   "f": 35.4,
+   "co": "Real estate,shipping",
+   "avg": 35.4,
+   "src": "forbes"
+  },
+  {
+   "rank": 62,
+   "n": "Henry Samueli",
+   "f": 34.9,
+   "co": "Semiconductors",
+   "avg": 34.9,
+   "src": "forbes"
+  },
+  {
+   "rank": 63,
+   "n": "Lakshmi Mittal",
+   "f": 34.1,
+   "co": "Steel",
+   "avg": 34.1,
+   "src": "forbes"
+  },
+  {
+   "rank": 64,
+   "n": "Miriam Adelson",
+   "f": 33.3,
+   "co": "Casinos",
+   "avg": 33.3,
+   "src": "forbes"
+  },
+  {
+   "rank": 65,
+   "n": "Jay Y. Lee",
+   "f": 33.3,
+   "co": "Samsung",
+   "avg": 33.3,
+   "src": "forbes"
+  },
+  {
+   "rank": 66,
+   "n": "Peter Thiel",
+   "f": 33.2,
+   "co": "Facebook,investments",
+   "avg": 33.2,
+   "src": "forbes"
+  },
+  {
+   "rank": 67,
+   "n": "Thomas Frist Jr",
+   "f": 33.1,
+   "co": "Hospitals",
+   "avg": 33.1,
+   "src": "forbes"
+  },
+  {
+   "rank": 68,
+   "n": "MacKenzie Scott",
+   "f": 32.6,
+   "co": "Amazon",
+   "avg": 32.6,
+   "src": "forbes"
+  },
+  {
+   "rank": 69,
+   "n": "Marilyn Simons",
+   "f": 32.5,
+   "co": "Hedge funds",
+   "avg": 32.5,
+   "src": "forbes"
+  },
+  {
+   "rank": 70,
+   "n": "Lyndal Stephens Greth",
+   "f": 32.4,
+   "co": "Oil & gas",
+   "avg": 32.4,
+   "src": "forbes"
+  },
+  {
+   "rank": 71,
+   "n": "Elaine Marshall",
+   "f": 32.2,
+   "co": "Koch Inc.",
+   "avg": 32.2,
+   "src": "forbes"
+  },
+  {
+   "rank": 72,
+   "n": "Idan Ofer",
+   "f": 32.1,
+   "co": "Shipping",
+   "avg": 32.1,
+   "src": "forbes"
+  },
+  {
+   "rank": 73,
+   "n": "Eduardo Saverin",
+   "f": 31.9,
+   "co": "Facebook",
+   "avg": 31.9,
+   "src": "forbes"
+  },
+  {
+   "rank": 74,
+   "n": "Len Blavatnik",
+   "f": 31.8,
+   "co": "Music,chemicals",
+   "avg": 31.8,
+   "src": "forbes"
+  },
+  {
+   "rank": 75,
+   "n": "Robert Pera",
+   "f": 31.7,
+   "co": "Wireless networking",
+   "avg": 31.7,
+   "src": "forbes"
+  },
+  {
+   "rank": 76,
+   "n": "Aliko Dangote",
+   "f": 31.4,
+   "co": "Cement,sugar",
+   "avg": 31.4,
+   "src": "forbes"
+  },
+  {
+   "rank": 77,
+   "n": "Melinda French Gates",
+   "f": 30.7,
+   "co": "Microsoft",
+   "avg": 30.7,
+   "src": "forbes"
+  },
+  {
+   "rank": 78,
+   "n": "Vladimir Potanin",
+   "f": 29.7,
+   "co": "Metals",
+   "avg": 29.7,
+   "src": "forbes"
+  },
+  {
+   "rank": 79,
+   "n": "Chen Tianshi",
+   "f": 29.7,
+   "co": "Semiconductors",
+   "avg": 29.7,
+   "src": "forbes"
+  },
+  {
+   "rank": 80,
+   "n": "Colin Huang",
+   "f": 29.6,
+   "co": "E-commerce",
+   "avg": 29.6,
+   "src": "forbes"
+  },
+  {
+   "rank": 81,
+   "n": "Vagit Alekperov",
+   "f": 29.5,
+   "co": "Oil",
+   "avg": 29.5,
+   "src": "forbes"
+  },
+  {
+   "rank": 82,
+   "n": "Shiv Nadar",
+   "f": 29.2,
+   "co": "Software services",
+   "avg": 29.2,
+   "src": "forbes"
+  },
+  {
+   "rank": 83,
+   "n": "John Tu",
+   "f": 29.1,
+   "co": "Computer hardware",
+   "avg": 29.1,
+   "src": "forbes"
+  },
+  {
+   "rank": 84,
+   "n": "David Sun",
+   "f": 29.1,
+   "co": "Computer hardware",
+   "avg": 29.1,
+   "src": "forbes"
+  },
+  {
+   "rank": 85,
+   "n": "Reinhold Wuerth",
+   "f": 29,
+   "co": "Fasteners",
+   "avg": 29,
+   "src": "forbes"
+  },
+  {
+   "rank": 86,
+   "n": "Cyrus Poonawalla",
+   "f": 28.6,
+   "co": "Vaccines",
+   "avg": 28.6,
+   "src": "forbes"
+  },
+  {
+   "rank": 87,
+   "n": "Leonid Mikhelson",
+   "f": 28.3,
+   "co": "Gas,chemicals",
+   "avg": 28.3,
+   "src": "forbes"
+  },
+  {
+   "rank": 88,
+   "n": "Jack Ma",
+   "f": 27.7,
+   "co": "E-commerce",
+   "avg": 27.7,
+   "src": "forbes"
+  },
+  {
+   "rank": 89,
+   "n": "Israel Englander",
+   "f": 27.6,
+   "co": "Hedge funds",
+   "avg": 27.6,
+   "src": "forbes"
+  },
+  {
+   "rank": 90,
+   "n": "Dilip Shanghvi",
+   "f": 27.5,
+   "co": "Pharmaceuticals",
+   "avg": 27.5,
+   "src": "forbes"
+  },
+  {
+   "rank": 91,
+   "n": "François Pinault",
+   "f": 27.3,
+   "co": "Luxury goods",
+   "avg": 27.3,
+   "src": "forbes"
+  },
+  {
+   "rank": 92,
+   "n": "Huang Shilin",
+   "f": 26.8,
+   "co": "Batteries",
+   "avg": 26.8,
+   "src": "forbes"
+  },
+  {
+   "rank": 93,
+   "n": "Emmanuel Besnier",
+   "f": 26.7,
+   "co": "Cheese",
+   "avg": 26.7,
+   "src": "forbes"
+  },
+  {
+   "rank": 94,
+   "n": "Phil Knight",
+   "f": 26,
+   "co": "Nike",
+   "avg": 26,
+   "src": "forbes"
+  },
+  {
+   "rank": 95,
+   "n": "Prince Alwaleed Bin Talal Alsaud",
+   "f": 25.7,
+   "co": "investments",
+   "avg": 25.7,
+   "src": "forbes"
+  },
+  {
+   "rank": 96,
+   "n": "Gina Rinehart",
+   "f": 25.7,
+   "co": "Mining",
+   "avg": 25.7,
+   "src": "forbes"
+  },
+  {
+   "rank": 97,
+   "n": "Suleiman Kerimov",
+   "f": 25.7,
+   "co": "Gold",
+   "avg": 25.7,
+   "src": "forbes"
+  },
+  {
+   "rank": 98,
+   "n": "Zheng Shuliang",
+   "f": 25.6,
+   "co": "Aluminum products",
+   "avg": 25.6,
+   "src": "forbes"
+  },
+  {
+   "rank": 99,
+   "n": "Vladimir Lisin",
+   "f": 25.5,
+   "co": "Steel,transport",
+   "avg": 25.5,
+   "src": "forbes"
+  },
+  {
+   "rank": 100,
+   "n": "Susanne Klatten",
+   "f": 25.4,
+   "co": "BMW,pharmaceuticals",
+   "avg": 25.4,
+   "src": "forbes"
+  }
+ ]
+}
